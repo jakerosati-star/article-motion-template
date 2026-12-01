@@ -42,12 +42,17 @@ _face = (_l == 1 + int(np.argmax(_s[1:, 4]))).astype(np.uint8)
 _ff = np.pad(1 - _face, 1, constant_values=1).astype(np.uint8); _mk = np.zeros((H + 4, W + 4), np.uint8)
 cv2.floodFill(_ff, _mk, (0, 0), 0); _face = np.maximum(_face, _ff[1:-1, 1:-1])     # fill the dark pores/holes
 _face = cv2.morphologyEx(_face, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-# solid inside; along the silhouette the alpha follows the face's own brightness (it was cut out onto black), so
-# the edge keeps the photo's soft falloff instead of a stair-stepped threshold
-_core = cv2.erode(_face, np.ones((9, 9), np.uint8)).astype(np.float32)
-_band = cv2.dilate(_face, np.ones((5, 5), np.uint8)).astype(np.float32) * (1 - (BUSH > 0.3))
-_soft = np.clip((cv2.GaussianBlur(lum, (0, 0), 0.7) - 3) / 28, 0, 1) * _band * (1 - LINE)
-FACE = np.clip(np.maximum(cv2.GaussianBlur(_core, (0, 0), 2), _soft) + cv2.dilate(ALPHA, np.ones((3, 3), np.uint8)), 0, 1)
+# the face is everything above (= right of) the descending chart line: built from the line's geometry, not from
+# brightness, so the deep shadows under the nose, lip and chin stay part of him.
+_top = np.full(W, -1)
+_lx = np.where(LINE.any(0))[0]
+for x in _lx: _top[x] = np.where(LINE[:, x])[0].min() + 6               # just inside the line, which covers the seam
+_geo = np.zeros((H, W), np.float32)
+for x in range(W):
+    if x > _lx.max(): _geo[:, x] = 1
+    elif _top[x] >= 0: _geo[:_top[x], x] = 1
+_geo *= (1 - (BUSH > 0.3))
+FACE = np.clip(_geo + cv2.dilate(ALPHA, np.ones((3, 3), np.uint8)), 0, 1)
 
 # the grid: black, faint minor lines every 48.7px, bright major lines every 243.5px (measured)
 def gridlines(n, off, sp):
