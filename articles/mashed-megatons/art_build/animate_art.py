@@ -63,11 +63,11 @@ SMOKE_M = cv2.GaussianBlur(cv2.dilate(CLOUD, np.ones((221, 221), np.uint8)), (0,
 S1, S2 = tnoise(135), tnoise(54)
 LITZ = cv2.GaussianBlur(cv2.dilate(CLOUD, np.ones((81, 81), np.uint8)), (0, 0), 30)   # smoke close to the fireball glows
 prng = np.random.default_rng(11)
-NE = 260
+NE = 150
 E_L = P / prng.integers(3, 7, NE)                     # lifetimes divide the loop, so every ember loops cleanly
 E_OFF = prng.random(NE) * E_L
 E_X = prng.uniform(260, 1180, NE); E_Y = prng.uniform(120, 800, NE)
-E_V = prng.uniform(70, 190, NE); E_WA = prng.uniform(6, 30, NE); E_SZ = prng.uniform(1.8, 4.5, NE)
+E_V = prng.uniform(70, 190, NE); E_WA = prng.uniform(6, 30, NE); E_SZ = prng.uniform(1.5, 3.6, NE)
 E_FL = prng.integers(4, 11, NE)
 SS = 2
 
@@ -91,11 +91,11 @@ def frame(t):
     sy = int(round((t / P) * H * 2)) % H; sy2 = int(round((t / P) * H * 4)) % H
     sm = 0.6 * np.roll(S1, -sy, 0) + 0.4 * np.roll(S2, -sy2, 0)
     sm = np.clip((sm - 0.42) / 0.2, 0, 1) ** 1.2 * SMOKE_M
-    f = art * (1 - 0.55 * sm[..., None]) + np.array([45, 12, 10], np.float32) * 0.55 * sm[..., None]   # sooty smoke billows
+    f = art * (1 - 0.35 * sm[..., None]) + np.array([45, 12, 10], np.float32) * 0.35 * sm[..., None]   # sooty smoke billows
     lit = np.clip((0.6 * np.roll(S1, -sy, 0) + 0.4 * np.roll(S2, -sy2, 0) - 0.55) / 0.15, 0, 1) * SMOKE_M * LITZ
-    f = 255 - (255 - f) * (1 - (0.5 * lit)[..., None] * np.array([1.0, 0.6, 0.35], np.float32))      # lit by the blast
+    f = 255 - (255 - f) * (1 - (0.35 * lit)[..., None] * np.array([1.0, 0.6, 0.35], np.float32))      # lit by the blast
     em = embers(t)
-    glow = cv2.GaussianBlur(em, (0, 0), 5) * 2.2
+    glow = cv2.GaussianBlur(em, (0, 0), 5) * 1.5
     em = em * (1 - OCC); glow = glow * (1 - OCC)
     f = 255 - (255 - f) * (1 - np.clip(glow, 0, 1)[..., None] * np.array([1.0, 0.55, 0.2], np.float32))
     f = f * (1 - np.clip(em, 0, 1)[..., None]) + np.array([255, 236, 190], np.float32) * np.clip(em, 0, 1)[..., None]
