@@ -121,7 +121,7 @@ if __name__ == '__main__':
     a2v = next((L.split('-', 1)[1] for L in cfg.get('layouts', []) if L.startswith('A2')), 'poster+logotop')
     for L in lays:
         for fm in fmts:
-            card = Card(Q.A2(cfg, a2v, fm) if L == 'A2' else Q.B2(cfg, fm))
+            card = Card(Q.A2(cfg, a2v, fm) if L == 'A2' else Q.A3(cfg, fm) if L == 'A3' else Q.B2(cfg, fm))
             if stills:
                 for t in stills: card.frame(t).save(f'{out}_{L}_{fm}_t{t:.2f}.png')
                 continue

@@ -205,6 +205,49 @@ def A2(cfg, variant, fmt='4x5'):
     c.meta = dict(side=side, split=SP, photo_box=(0, 0, PW, PH))
     return c
 
+# ---- A3 ------------------------------------------------------------------------------------------------------------
+# quote on top, the author below: the headshot on black, set into the red field so the red frames it like a border.
+# The bordered name tag sits on the photo's top edge (its black border runs into the black); the logo sits inside the
+# photo, bottom-right. box = the photo window (x0, y0, x1, y1); s = headshot scale; head = where the hair top lands
+# below the box top. q = quote area (left, right margin, top, bottom); 16:9 puts the quote left, photo right.
+A3_FMT = {
+    '4x5':  dict(size=(1080, 1350), box=(60, 790, 1020, 1290), s=0.76, head=32, q=(75, 75, 175, 710), qm=170, qsize=84, tag=36, logo=64),
+    '1x1':  dict(size=(1080, 1080), box=(50, 630, 1030, 1030), s=0.62, head=26, q=(70, 70, 140, 570), qm=140, qsize=74, tag=32, logo=54),
+    '9x16': dict(size=(1080, 1920), box=(64, 1080, 940, 1500), s=0.62, head=26, q=(64, 140, 400, 1010), qm=170, qsize=88, tag=36, logo=60),
+    '16x9': dict(size=(1920, 1080), box=(1180, 70, 1850, 1010), s=0.95, head=70, q=(90, 820, 150, 1000), qm=160, qsize=82, tag=36, logo=60),
+}
+
+def dark_fill(w, h, cx, cy, r):
+    """near-black with a faint lift behind the head, so dark hair still separates from the background"""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    v = 8 + 34 * np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r)))
+    return Image.fromarray(np.repeat(v[..., None], 3, 2).astype(np.uint8))
+
+def A3(cfg, fmt='4x5'):
+    F = A3_FMT[fmt]; CW, CH = F['size']; bx0, by0, bx1, by1 = F['box']; BW, BH = bx1 - bx0, by1 - by0
+    c = Scene((CW, CH), RED); c.meta = dict(side=False)
+    src = Image.open(headshot_path(cfg)).convert('RGB')
+    S0 = tuple(int(v) for v in np.asarray(src)[5, 5])
+    src = src.resize((round(src.width * F['s']), round(src.height * F['s'])), Image.LANCZOS)
+    px = (BW - src.width) // 2; py = F['head'] - round(src.height * 0.07)      # hair top is ~7% down the headshot
+    x0, y0 = min(0, px), min(0, py)
+    fw, fh = max(BW, px + src.width) - x0, max(BH, py + src.height) - y0
+    big = dark_fill(fw, fh, px - x0 + src.width * 0.53, py - y0 + src.height * 0.40, src.width * 0.35)
+    ph = swap_backdrop(src, S0, big.crop((px - x0, py - y0, px - x0 + src.width, py - y0 + src.height)))
+    big.paste(ph, (px - x0, py - y0))
+    c.role = 'photo'; c.paste(big.crop((-x0, -y0, -x0 + BW, -y0 + BH)), (bx0, by0))
+    name_tag(c, cfg, bx0 + round(F['tag'] * 0.9), by0, F['tag'], 'mid')
+    lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo']); m = round(F['logo'] * 0.5)
+    c.role = 'logo'; c.alpha_composite(lg, (bx1 - m - lg.width, by1 - m - lg.height))
+    qx, qr, qt, qb = F['q']
+    qw = (qr - qx) if fmt == '16x9' else (CW - qx - qr)
+    words, hi = tokens(cfg['quote'], cfg.get('highlight'))
+    f, ls = fit(words, 700, 75, qw, qb - qt, F['qsize'], 1.06)
+    lh = round(f.size * 1.06); y = qt + (qb - qt - len(ls) * lh) // 2
+    c.role = 'qmark'; c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, y - round(F['qm'] * 0.82)))
+    draw_lines(c, ls, f, qx, y, lh, WHITE, hi, BLACK)
+    return c
+
 # ---- B2 ------------------------------------------------------------------------------------------------------------
 # the full red field; the quote is centred in qtop..qbot; logo above the bordered name tag, bottom-left (tagy = its bottom)
 B2_FMT = {
@@ -236,6 +279,6 @@ if __name__ == '__main__':
     out = os.path.join(base, cfg.get('out', 'card'))
     for L in cfg.get('layouts', ['A2-poster+logotop', 'B2']):
         for fm in fmts:
-            im = (A2(cfg, L.split('-', 1)[1], fm) if L.startswith('A2') else B2(cfg, fm)).flatten()
-            name = 'A2' if L.startswith('A2') else 'B2'
+            name = L.split('-')[0]
+            im = (A2(cfg, L.split('-', 1)[1], fm) if name == 'A2' else A3(cfg, fm) if name == 'A3' else B2(cfg, fm)).flatten()
             im.convert('RGB').save(f'{out}_{name}_{fm}.png'); print('wrote', f'{out}_{name}_{fm}.png')
