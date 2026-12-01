@@ -88,11 +88,37 @@ LINE = 6                                                             # the black
 def tag_width(cfg, size):
     return text_img(cfg['author'], font(800, 80, size), RED).width + 2 * round(size * 0.45)
 
-def attribution_br(c, cfg, right, bottom, size, logo_h):
-    """bottom-right attribution (16:9): the logo above the bordered name tag, both right-aligned"""
-    tx, ty, tw, th = name_tag(c, cfg, right - tag_width(cfg, size), bottom, size, 'bottom')
-    lg = logo('Horizontal Logo, White TRANSPARENT.png', logo_h); c.alpha_composite(lg, (right - lg.width, ty - LINE - 24 - lg.height))
-    return ty - LINE - 24 - lg.height                                   # top of the attribution block
+def avatar(cfg, d):
+    """round author photo with a white outline, as on the animated article cards; the studio backdrop is swapped
+    for the same poster-wall texture as A2's photo"""
+    big = d * 4
+    src = Image.open(headshot_path(cfg)).convert('RGB'); S0 = tuple(int(v) for v in np.asarray(src)[5, 5])
+    ph = swap_backdrop(src, S0, backdrop_fill('poster', src.width, src.height)).resize((big, big), Image.LANCZOS)
+    m = Image.new('L', (big, big), 0); ImageDraw.Draw(m).ellipse((0, 0, big - 1, big - 1), fill=255)
+    av = Image.new('RGBA', (big, big), (0, 0, 0, 0)); av.paste(ph, (0, 0), m)
+    ImageDraw.Draw(av).ellipse((2, 2, big - 3, big - 3), outline=(255, 255, 255, 255), width=round(big * 0.035))
+    return av.resize((d, d), Image.LANCZOS)
+
+def byline(c, cfg, x, bottom, size, logo_h, align='left', photo=False):
+    """the attribution block: logo above [round photo +] bordered name tag. x is the left edge (align='left') or the
+    right edge (align='right'); bottom is the bottom of the name tag. Returns the block's top y."""
+    th = round(size * 1.25); tw = tag_width(cfg, size)
+    d = th + 2 * LINE + round(size * 0.9) if photo else 0                # photo a bit taller than the tag
+    gap = round(size * 0.4) if photo else 0
+    left = x if align == 'left' else x - (d + gap + tw + LINE)
+    if photo:
+        cy = bottom - th // 2
+        c.alpha_composite(avatar(cfg, d), (left, cy - d // 2))
+    tx, ty, _, _ = name_tag(c, cfg, left + d + gap + (LINE if photo else 0), bottom, size, 'bottom')
+    top = min(ty - LINE, bottom - th // 2 - d // 2) if photo else ty - LINE
+    lg = logo('Horizontal Logo, White TRANSPARENT.png', logo_h)
+    lx = left if align == 'left' else x - lg.width
+    c.alpha_composite(lg, (lx, top - 24 - lg.height))
+    return top - 24 - lg.height
+
+def attribution_br(c, cfg, right, bottom, size, logo_h, photo=False):
+    """bottom-right attribution (16:9): the logo above the name, right-aligned"""
+    return byline(c, cfg, right, bottom, size, logo_h, 'right', photo)
 
 def name_tag(c, cfg, x, y, size, anchor='mid'):
     """white tag with a black border the same weight as the rule, so the rule runs straight into it.
@@ -156,8 +182,8 @@ def A2(cfg, variant, fmt='4x5'):
 # ---- B2 ------------------------------------------------------------------------------------------------------------
 # the full red field; the quote is centred in qtop..qbot; logo above the bordered name tag, bottom-left (tagy = its bottom)
 B2_FMT = {
-    '4x5':  dict(size=(1080, 1350), x=75, r=75,  qm=240, qmy=50,  qtop=290, qbot=1100, q=110, tag=36, logo=70, tagy=1350 - 80),
-    '1x1':  dict(size=(1080, 1080), x=70, r=70,  qm=190, qmy=35,  qtop=220, qbot=850,  q=96,  tag=32, logo=58, tagy=1080 - 65),
+    '4x5':  dict(size=(1080, 1350), x=75, r=75,  qm=240, qmy=50,  qtop=280, qbot=1050, q=110, tag=36, logo=70, tagy=1350 - 80),
+    '1x1':  dict(size=(1080, 1080), x=70, r=70,  qm=190, qmy=35,  qtop=210, qbot=800,  q=96,  tag=32, logo=58, tagy=1080 - 65),
     '9x16': dict(size=(1080, 1920), x=64, r=140, qm=220, qmy=260, qtop=450, qbot=1260, q=104, tag=40, logo=80, tagy=1500),
     '16x9': dict(size=(1920, 1080), x=90, r=90,  qm=200, qmy=30,  qtop=200, qbot=830,  q=96,  tag=36, logo=64, tagy=1080 - 70),
 }
@@ -171,9 +197,8 @@ def B2(cfg, fmt='4x5'):
     f, ls = fit(words, 800, 75, CW - F['x'] - F['r'], qh, F['q'], 1.02)
     lh = round(f.size * 1.02); y0 = F['qtop'] + (qh - len(ls) * lh) // 2
     draw_lines(c, ls, f, F['x'], y0, lh, BLACK, hi, WHITE)
-    if fmt == '16x9': attribution_br(c, cfg, CW - F['r'], F['tagy'], F['tag'], F['logo']); return c
-    tx, ty, tw, th = name_tag(c, cfg, F['x'], F['tagy'], F['tag'], 'bottom')
-    lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo']); c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height))
+    if fmt == '16x9': attribution_br(c, cfg, CW - F['r'], F['tagy'], F['tag'], F['logo'], photo=True); return c
+    byline(c, cfg, F['x'], F['tagy'], F['tag'], F['logo'], 'left', photo=True)
     return c
 
 FORMATS = ['4x5', '1x1', '9x16', '16x9']
