@@ -93,23 +93,54 @@ def recolor(im, src_bg, dst_bg):
     return Image.fromarray(np.clip(a + k * (D - S), 0, 255).astype(np.uint8))
 
 BG_HUES = {'red': RED, 'deep': (150, 0, 28)}
+TEXTURES = {'poster': os.path.join(HERE, 'textures', 'red-poster-wall.jpg')}
+
+def backdrop_fill(kind, w, h):
+    """the photo segment's background: a flat colour, or a texture cropped (cover) to w x h"""
+    if kind in TEXTURES:
+        t = Image.open(TEXTURES[kind]).convert('RGB'); s = max(w / t.width, h / t.height)
+        t = t.resize((round(t.width * s), round(t.height * s)), Image.LANCZOS)
+        return t.crop(((t.width - w) // 2, (t.height - h) // 2, (t.width - w) // 2 + w, (t.height - h) // 2 + h))
+    return Image.new('RGB', (w, h), BG_HUES[kind])
+
+def swap_backdrop(im, src_bg, fill):
+    """grey subject on a flat studio colour: each pixel = (1-k)*grey + k*src_bg. Replace the k*src_bg part with the
+    same share of the new backdrop (per pixel, so a texture works too); soft hair edges blend into it naturally"""
+    a = np.asarray(im.convert('RGB')).astype(np.float32); S = np.float32(src_bg); F = np.asarray(fill).astype(np.float32)
+    k = np.clip((a.max(2) - a.min(2)) / (S.max() - S.min()), 0, 1)[..., None]
+    return Image.fromarray(np.clip(a - k * S + k * F, 0, 255).astype(np.uint8))
+
+LINE = 6                                                             # the black rule / tag border weight
 
 def A2(cfg, variant):
+    """variant: '<backdrop>' or '<backdrop>+logotop'  (backdrop: red, deep, poster)"""
+    kind, _, opt = variant.partition('+')
     c = Image.new('RGBA', (W, H), BLACK)
     PT = 560
-    bgc = BG_HUES[variant]
     src = Image.open(headshot_path(cfg)).convert('RGB')
-    S0 = tuple(int(v) for v in np.asarray(src)[5, 5])              # the studio backdrop colour (top-left corner)
-    ph = recolor(src, S0, bgc)
-    s = 0.70; ph = ph.resize((round(ph.width * s), round(ph.height * s)), Image.LANCZOS)
-    ImageDraw.Draw(c).rectangle([0, 0, W, PT], fill=bgc)            # the backdrop continues out to the card edges
-    c.paste(ph, ((W - ph.width) // 2, 0))
-    ImageDraw.Draw(c).rectangle([0, PT, W, H], fill=RED)
-    if variant == 'red': ImageDraw.Draw(c).rectangle([0, PT, W, PT + 6], fill=BLACK)   # a rule separates photo from panel
-    t = tag(cfg['author'], font(800, 80, 36), RED, WHITE); c.alpha_composite(t, (70, PT - t.height // 2))
+    S0 = tuple(int(v) for v in np.asarray(src)[5, 5])               # the studio backdrop colour (top-left corner)
+    s = 0.70; src = src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS)
+    x0 = (W - src.width) // 2
+    big = backdrop_fill(kind, W, max(PT, src.height))              # one backdrop for the segment and the photo
+    bg = big.crop((0, 0, W, PT))
+    ph = swap_backdrop(src, S0, big.crop((x0, 0, x0 + src.width, src.height)))
+    c.paste(bg, (0, 0)); c.paste(ph, (x0, 0))
+    d = ImageDraw.Draw(c)
+    d.rectangle([0, PT, W, H], fill=RED)
+    d.rectangle([0, PT - LINE // 2, W, PT + LINE // 2], fill=BLACK)            # the rule between photo and quote
+    fT = font(800, 80, 36); t = text_img(cfg['author'], fT, RED)
+    tw, th = t.width + 32, round(fT.size * 1.25); tx, ty = 70, PT - th // 2
+    d.rectangle([tx - LINE, ty - LINE, tx + tw + LINE - 1, ty + th + LINE - 1], fill=BLACK)   # border joins the rule
+    d.rectangle([tx, ty, tx + tw - 1, ty + th - 1], fill=WHITE)
+    c.alpha_composite(t, (tx + 16, ty + round(fT.size * 0.08)))
+    lg = logo('Horizontal Logo, White TRANSPARENT.png', 70)
+    if opt == 'logotop':
+        c.alpha_composite(lg, (tx, ty - LINE - 26 - lg.height))
+        bottom = H - 80
+    else:
+        c.alpha_composite(lg, (W - 70 - lg.width, H - 70 - lg.height)); bottom = H - 150
     c.alpha_composite(qmark(170, BLACK), (62, PT + 40))
-    quote_block(c, cfg, 70, PT + 160, W - 140, H - 150 - (PT + 160) - 10, 80, BLACK)
-    lg = logo('Horizontal Logo, White TRANSPARENT.png', 70); c.alpha_composite(lg, (W - 70 - lg.width, H - 70 - lg.height))
+    quote_block(c, cfg, 70, PT + 160, W - 140, bottom - (PT + 160) - 10, 84, BLACK)
     return c
 
 def B2(cfg):
@@ -128,5 +159,5 @@ if __name__ == '__main__':
     path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
     out = os.path.join(base, cfg.get('out', 'card'))
     for L in cfg.get('layouts', ['A2a', 'A2b', 'B2']):
-        im = A2(cfg, L.split('-')[1]) if L.startswith('A2') else B2(cfg)
+        im = A2(cfg, L.split('-', 1)[1]) if L.startswith('A2') else B2(cfg)
         im.convert('RGB').save(f'{out}_{L}_4x5.png'); print('wrote', f'{out}_{L}_4x5.png')
