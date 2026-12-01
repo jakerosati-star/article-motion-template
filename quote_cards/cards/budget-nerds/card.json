@@ -5,10 +5,14 @@
   "headshot": "catherine-rampell",
   "source": "https://www.thebulwark.com/p/revenge-of-the-democratic-budget-nerds-russell-vought-omb",
   "layouts": [
-    "A2-poster",
     "A2-poster+logotop",
-    "A2-deep+logotop",
     "B2"
   ],
-  "out": "budget-nerds"
+  "out": "budget-nerds",
+  "formats": [
+    "4x5",
+    "1x1",
+    "9x16",
+    "16x9"
+  ]
 }

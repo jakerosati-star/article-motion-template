@@ -1,9 +1,11 @@
-"""Pull-quote share cards (static, 4:5 1080x1350 for now).
-  A2 = author spotlight: author cut-out over a dark backdrop on top, red quote panel below
-  B2 = quote center stage: full red field, the same type treatment
-Usage: python3 quote_card.py <card.json>   (writes next to the json)
+"""Pull-quote share cards (static PNGs) in 4x5, 1x1, 9x16 and 16x9.
+  A2 = author spotlight: the author's headshot with its studio backdrop swapped for a texture or colour (no cut-out),
+       a black rule running into a bordered name tag, the logo above the name, the quote on the red panel
+  B2 = quote center stage: the full red field with the same type, logo and name tag
+Usage: python3 quote_card.py <card.json> [--formats 4x5,1x1]   (writes next to the json)
 card.json: {"quote": "...", "highlight": "phrase within the quote", "author": "NAME", "headshot": "slug or path",
-            "layouts": ["A2a", "A2b", "B2"], "out": "prefix"}"""
+            "layouts": ["A2-poster+logotop", "B2"], "formats": [...], "out": "prefix"}
+Headshots must be a grey subject on a flat studio colour (the backdrop swap relies on it)."""
 import os, sys, json
 import numpy as np
 from PIL import Image, ImageDraw
@@ -58,39 +60,9 @@ def draw_lines(c, lines, f, x, y, lh, col, hi, hicol):
 
 def qmark(size, col): return text_img('“', font(800, 75, size), col)
 
-def tag(txt, f, fg, bg, padx=16, pady=6):
-    t = text_img(txt, f, fg); b = Image.new('RGBA', (t.width + 2 * padx, round(f.size * 1.25)), bg)
-    b.alpha_composite(t, (padx, round(f.size * 0.08))); return b
-
-def cutout(cfg):
-    hs = cfg['headshot']
-    p = hs if os.path.exists(hs) else os.path.join(HERE, 'cutouts', hs + '.png')
-    return Image.open(p).convert('RGBA')
-
-def backdrop(h, cx, cy, r):
-    """near-black with a soft lift behind the head, so dark hair separates from the background"""
-    yy, xx = np.mgrid[0:h, 0:W].astype(np.float32)
-    g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * r * r)))
-    v = 10 + 42 * g
-    return Image.fromarray(np.dstack([v, v, v, np.full_like(v, 255)]).astype(np.uint8), 'RGBA')
-
-def quote_block(c, cfg, x, y, width, max_h, start, hicol, col=WHITE):
-    words, hi = tokens(cfg['quote'], cfg.get('highlight'))
-    f, ls = fit(words, 700, 75, width, max_h, start, 1.06)
-    lh = round(f.size * 1.06)
-    draw_lines(c, ls, f, x, y, lh, col, hi, hicol)
-    return y + len(ls) * lh
-
 def headshot_path(cfg):
     hs = cfg['headshot']
     return hs if os.path.exists(hs) else os.path.join(ROOT, 'headshots', hs + '.jpg')
-
-def recolor(im, src_bg, dst_bg):
-    """The headshots are a grey subject on a flat colour; every pixel is a mix of the two (soft hair edges included),
-    so moving the colour component from src_bg to dst_bg swaps the backdrop with no cut-out."""
-    a = np.asarray(im.convert('RGB')).astype(np.float32); S = np.float32(src_bg); D = np.float32(dst_bg)
-    k = np.clip((a.max(2) - a.min(2)) / (S.max() - S.min()), 0, 1)[..., None]
-    return Image.fromarray(np.clip(a + k * (D - S), 0, 255).astype(np.uint8))
 
 BG_HUES = {'red': RED, 'deep': (150, 0, 28)}
 TEXTURES = {'poster': os.path.join(HERE, 'textures', 'red-poster-wall.jpg')}
@@ -110,54 +82,100 @@ def swap_backdrop(im, src_bg, fill):
     k = np.clip((a.max(2) - a.min(2)) / (S.max() - S.min()), 0, 1)[..., None]
     return Image.fromarray(np.clip(a - k * S + k * F, 0, 255).astype(np.uint8))
 
+
 LINE = 6                                                             # the black rule / tag border weight
 
-def A2(cfg, variant):
+def name_tag(c, cfg, x, y, size, anchor='mid'):
+    """white tag with a black border the same weight as the rule, so the rule runs straight into it.
+    anchor: 'mid' (y = vertical centre), 'bottom' (y = bottom edge), 'center' (x, y = centre)"""
+    d = ImageDraw.Draw(c); fT = font(800, 80, size); t = text_img(cfg['author'], fT, RED)
+    pad = round(size * 0.45); tw, th = t.width + 2 * pad, round(size * 1.25)
+    if anchor in ('mid', 'center'): y -= th // 2
+    if anchor == 'bottom': y -= th
+    if anchor == 'center': x -= tw // 2
+    d.rectangle([x - LINE, y - LINE, x + tw + LINE - 1, y + th + LINE - 1], fill=BLACK)
+    d.rectangle([x, y, x + tw - 1, y + th - 1], fill=WHITE)
+    c.alpha_composite(t, (x + pad, y + round(size * 0.08)))
+    return x, y, tw, th
+
+# ---- A2 ------------------------------------------------------------------------------------------------------------
+# split: where the photo segment ends (y; x for the side-by-side 16:9). s: headshot scale. ph: photo position
+# ('c' = centred in the segment). The quote panel: left qx, right margin qr, top offset qtop, bottom margin qbot.
+# 9:16 keeps text, logo and face out of the platform safe zone (top 250, bottom 420, right 140).
+A2_FMT = {
+    '4x5':  dict(size=(1080, 1350), split=560,  s=0.70, ph=('c', 0),   tag=36, logo=70, qm=170, qtop=160, qx=70,  qr=70,  qbot=80,  q=84),
+    '1x1':  dict(size=(1080, 1080), split=470,  s=0.60, ph=('c', 0),   tag=32, logo=58, qm=130, qtop=125, qx=64,  qr=64,  qbot=60,  q=72),
+    '9x16': dict(size=(1080, 1920), split=860,  s=0.85, ph=('c', 200), tag=40, logo=80, qm=170, qtop=150, qx=64,  qr=140, qbot=420, q=92),
+    '16x9': dict(size=(1920, 1080), split=760,  s=1.00, ph=(-120, 80), tag=36, logo=64, qm=150, qtop=190, qx=860, qr=80,  qbot=90,  q=80, side=True),
+}
+
+def A2(cfg, variant, fmt='4x5'):
     """variant: '<backdrop>' or '<backdrop>+logotop'  (backdrop: red, deep, poster)"""
-    kind, _, opt = variant.partition('+')
-    c = Image.new('RGBA', (W, H), BLACK)
-    PT = 560
+    kind, _, opt = variant.partition('+'); F = A2_FMT[fmt]; CW, CH = F['size']; side = F.get('side')
+    c = Image.new('RGBA', (CW, CH), BLACK)
+    SP = F['split']; PW, PH = (SP, CH) if side else (CW, SP)
     src = Image.open(headshot_path(cfg)).convert('RGB')
     S0 = tuple(int(v) for v in np.asarray(src)[5, 5])               # the studio backdrop colour (top-left corner)
-    s = 0.70; src = src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS)
-    x0 = (W - src.width) // 2
-    big = backdrop_fill(kind, W, max(PT, src.height))              # one backdrop for the segment and the photo
-    bg = big.crop((0, 0, W, PT))
-    ph = swap_backdrop(src, S0, big.crop((x0, 0, x0 + src.width, src.height)))
-    c.paste(bg, (0, 0)); c.paste(ph, (x0, 0))
+    src = src.resize((round(src.width * F['s']), round(src.height * F['s'])), Image.LANCZOS)
+    px = (PW - src.width) // 2 if F['ph'][0] == 'c' else F['ph'][0]; py = F['ph'][1]
+    # one backdrop image covers the segment and the photo, so the swapped-in background lines up with no seam
+    x0, y0 = min(0, px), min(0, py)
+    big = backdrop_fill(kind, max(PW, px + src.width) - x0, max(PH, py + src.height) - y0)
+    ph = swap_backdrop(src, S0, big.crop((px - x0, py - y0, px - x0 + src.width, py - y0 + src.height)))
+    big.paste(ph, (px - x0, py - y0)); c.paste(big.crop((-x0, -y0, -x0 + PW, -y0 + PH)), (0, 0))
     d = ImageDraw.Draw(c)
-    d.rectangle([0, PT, W, H], fill=RED)
-    d.rectangle([0, PT - LINE // 2, W, PT + LINE // 2], fill=BLACK)            # the rule between photo and quote
-    fT = font(800, 80, 36); t = text_img(cfg['author'], fT, RED)
-    tw, th = t.width + 32, round(fT.size * 1.25); tx, ty = 70, PT - th // 2
-    d.rectangle([tx - LINE, ty - LINE, tx + tw + LINE - 1, ty + th + LINE - 1], fill=BLACK)   # border joins the rule
-    d.rectangle([tx, ty, tx + tw - 1, ty + th - 1], fill=WHITE)
-    c.alpha_composite(t, (tx + 16, ty + round(fT.size * 0.08)))
-    lg = logo('Horizontal Logo, White TRANSPARENT.png', 70)
-    if opt == 'logotop':
-        c.alpha_composite(lg, (tx, ty - LINE - 26 - lg.height))
-        bottom = H - 80
+    lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo'])
+    if side:                                                         # 16:9: photo left, vertical rule, quote right
+        d.rectangle([SP, 0, CW, CH], fill=RED); d.rectangle([SP - LINE // 2, 0, SP + LINE // 2 - 1, CH], fill=BLACK)
+        tx, ty, tw, th = name_tag(c, cfg, SP, CH - 150, F['tag'], 'center')
+        c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height))
+        qx, qtop, qbot = F['qx'], F['qtop'], CH - F['qbot']
     else:
-        c.alpha_composite(lg, (W - 70 - lg.width, H - 70 - lg.height)); bottom = H - 150
-    c.alpha_composite(qmark(170, BLACK), (62, PT + 40))
-    quote_block(c, cfg, 70, PT + 160, W - 140, bottom - (PT + 160) - 10, 84, BLACK)
+        d.rectangle([0, SP, CW, CH], fill=RED); d.rectangle([0, SP - LINE // 2, CW, SP + LINE // 2 - 1], fill=BLACK)
+        tx, ty, tw, th = name_tag(c, cfg, F['qx'], SP, F['tag'])
+        if opt == 'logotop': c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height)); qbot = CH - F['qbot']
+        else: c.alpha_composite(lg, (CW - 70 - lg.width, CH - 70 - lg.height)); qbot = CH - F['qbot'] - 70
+        qx, qtop = F['qx'], SP + F['qtop']
+        c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, qtop - round(F['qm'] * 0.82)))
+    words, hi = tokens(cfg['quote'], cfg.get('highlight'))
+    f, ls = fit(words, 700, 75, CW - qx - F['qr'], qbot - qtop, F['q'], 1.06); lh = round(f.size * 1.06)
+    if side:                                                         # 16:9: quote block (with its mark) centred in the panel
+        qtop = qtop + (qbot - qtop - len(ls) * lh) // 2
+        c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, qtop - round(F['qm'] * 0.82)))
+    draw_lines(c, ls, f, qx, qtop, lh, WHITE, hi, BLACK)
     return c
 
-def B2(cfg):
-    c = Image.new('RGBA', (W, H), RED)
-    c.alpha_composite(qmark(260, BLACK), (60, 40))
+# ---- B2 ------------------------------------------------------------------------------------------------------------
+# the full red field; the quote is centred in qtop..qbot; logo above the bordered name tag, bottom-left (tagy = its bottom)
+B2_FMT = {
+    '4x5':  dict(size=(1080, 1350), x=75, r=75,  qm=240, qmy=50,  qtop=290, qbot=1100, q=110, tag=36, logo=70, tagy=1350 - 80),
+    '1x1':  dict(size=(1080, 1080), x=70, r=70,  qm=190, qmy=35,  qtop=220, qbot=850,  q=96,  tag=32, logo=58, tagy=1080 - 65),
+    '9x16': dict(size=(1080, 1920), x=64, r=140, qm=220, qmy=260, qtop=450, qbot=1260, q=104, tag=40, logo=80, tagy=1500),
+    '16x9': dict(size=(1920, 1080), x=90, r=90,  qm=200, qmy=30,  qtop=200, qbot=830,  q=96,  tag=36, logo=64, tagy=1080 - 70),
+}
+
+def B2(cfg, fmt='4x5'):
+    F = B2_FMT[fmt]; CW, CH = F['size']
+    c = Image.new('RGBA', (CW, CH), RED)
+    c.alpha_composite(qmark(F['qm'], BLACK), (F['x'] - 12, F['qmy']))
     words, hi = tokens(cfg['quote'], cfg.get('highlight'))
-    f, ls = fit(words, 800, 75, W - 150, 780, 110, 1.02)
-    lh = round(f.size * 1.02); y0 = 300 + (780 - len(ls) * lh) // 2
-    draw_lines(c, ls, f, 75, y0, lh, BLACK, hi, WHITE)
-    ImageDraw.Draw(c).rectangle([75, H - 150, 135, H - 144], fill=BLACK)
-    c.alpha_composite(text_img(cfg['author'], font(800, 80, 36), BLACK), (75, H - 120))
-    lg = logo('Horizontal Logo, White TRANSPARENT.png', 70); c.alpha_composite(lg, (W - 75 - lg.width, H - 75 - lg.height))
+    qh = F['qbot'] - F['qtop']
+    f, ls = fit(words, 800, 75, CW - F['x'] - F['r'], qh, F['q'], 1.02)
+    lh = round(f.size * 1.02); y0 = F['qtop'] + (qh - len(ls) * lh) // 2
+    draw_lines(c, ls, f, F['x'], y0, lh, BLACK, hi, WHITE)
+    tx, ty, tw, th = name_tag(c, cfg, F['x'], F['tagy'], F['tag'], 'bottom')
+    lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo']); c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height))
     return c
+
+FORMATS = ['4x5', '1x1', '9x16', '16x9']
 
 if __name__ == '__main__':
     path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
+    fmts = cfg.get('formats', FORMATS)
+    if '--formats' in sys.argv: fmts = sys.argv[sys.argv.index('--formats') + 1].split(',')
     out = os.path.join(base, cfg.get('out', 'card'))
-    for L in cfg.get('layouts', ['A2a', 'A2b', 'B2']):
-        im = A2(cfg, L.split('-', 1)[1]) if L.startswith('A2') else B2(cfg)
-        im.convert('RGB').save(f'{out}_{L}_4x5.png'); print('wrote', f'{out}_{L}_4x5.png')
+    for L in cfg.get('layouts', ['A2-poster+logotop', 'B2']):
+        for fm in fmts:
+            im = A2(cfg, L.split('-', 1)[1], fm) if L.startswith('A2') else B2(cfg, fm)
+            name = 'A2' if L.startswith('A2') else 'B2'
+            im.convert('RGB').save(f'{out}_{name}_{fm}.png'); print('wrote', f'{out}_{name}_{fm}.png')
