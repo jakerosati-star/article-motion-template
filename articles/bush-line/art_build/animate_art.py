@@ -1,4 +1,4 @@
-"""Bush Line art: the chart line starts black; at 0.15s a white-hot pulse races down it from the top to the
+"""Bush Line art: the chart line starts black; at 0.15s a white-hot pulse starts slow and accelerates down it from the top to the
 arrowhead, filling it red behind it, and the arrowhead flashes as it lands. Meanwhile Trump's face (with the line)
 drifts slowly left, scaling up about the right edge so that edge stays covered, and the two Bushes (person matte, cutout.py)
 shrink away from him toward the bottom-left corner. The grid behind them is rebuilt
@@ -65,8 +65,8 @@ BLACK = np.array([16, 16, 16], np.float32)
 
 def colour(t):
     """the art with the line recoloured: black, filling red behind the pulse, back to black at the end"""
-    u = (t - 0.15) / 2.0
-    p = min(1.0, max(0.0, u)) ** 1.35 if u > 0 else -1.0
+    u = (t - 0.15) / 2.4
+    p = min(1.0, max(0.0, u)) ** 2.6 if u > 0 else -1.0             # starts slow, speeds up all the way down
     back = ease((t - 8.9) / 0.9)                                     # red fades back to black for the loop
     filled = np.clip((p - FRAC) / 0.02 + 0.5, 0, 1) * (1 - back)
     k = LCOL * (1 - filled)

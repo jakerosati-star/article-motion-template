@@ -1,7 +1,8 @@
 """Mashed Potatoes and Megatons art: the blast flares (a white-hot flash through the cloud and sky at 0.15s that
-settles into a pulsing glow, again at 5.2s), the mushroom cloud churns (a slow rolling, upward-billowing
-displacement confined to the cloud, kept clear of the hands, wishbone and arms), and the diners catch the flash as
-warm light. Slow push-in. Frame 0 = the art; every motion is back at rest by the loop point.
+settles into a pulsing glow, again at 5.2s), embers and sparks stream up out of the
+mushroom cloud and glowing smoke drifts up through it (overlays only: the photo is never warped; the people,
+hands and table stay in front of them), and the diners catch the flash as
+warm light. Slow push-in. Every overlay loops seamlessly (ember lifetimes divide the loop; smoke noise tiles).
 Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess
 import numpy as np, cv2
@@ -51,18 +52,54 @@ def churn(t):                                                   # 0 at the loop 
 def swell(t):
     return ease((t - 0.1) / 4.5) * (1 - ease((t - 7.4) / 2.5))
 
+# --- overlays: rising embers and drifting glowing smoke; the photo itself is never warped -----------------------
+OCC = np.clip(cv2.dilate(PEOPLE, np.ones((5, 5), np.uint8)) + np.clip((yy - 800) / 20, 0, 1), 0, 1)   # people + table in front
+OCC = cv2.GaussianBlur(OCC, (0, 0), 1.5)
+HANDZ = cv2.GaussianBlur(np.clip(KEEP, 0, 1), (0, 0), 30)                # overlays fade out softly around the hands
+OCC = np.maximum(OCC, np.clip(HANDZ * 1.3, 0, 1))
+# smoke lives in the sky around and above the cloud, not on the bright cap itself
+SMOKE_M = cv2.GaussianBlur(cv2.dilate(CLOUD, np.ones((221, 221), np.uint8)), (0, 0), 50) \
+          * (1 - 0.95 * cv2.GaussianBlur(cv2.erode(CLOUD, np.ones((61, 61), np.uint8)), (0, 0), 40)) * (1 - OCC)
+S1, S2 = tnoise(135), tnoise(54)
+LITZ = cv2.GaussianBlur(cv2.dilate(CLOUD, np.ones((81, 81), np.uint8)), (0, 0), 30)   # smoke close to the fireball glows
+prng = np.random.default_rng(11)
+NE = 260
+E_L = P / prng.integers(3, 7, NE)                     # lifetimes divide the loop, so every ember loops cleanly
+E_OFF = prng.random(NE) * E_L
+E_X = prng.uniform(260, 1180, NE); E_Y = prng.uniform(120, 800, NE)
+E_V = prng.uniform(70, 190, NE); E_WA = prng.uniform(6, 30, NE); E_SZ = prng.uniform(1.8, 4.5, NE)
+E_FL = prng.integers(4, 11, NE)
+SS = 2
+
+def embers(t):
+    c = np.zeros((H * SS // 2, W * SS // 2), np.float32)    # drawn at full res (SS/2 = 1); glow added after
+    c = np.zeros((H, W), np.float32)
+    for i in range(NE):
+        age = (t + E_OFF[i]) % E_L[i]; u = age / E_L[i]
+        x = E_X[i] + E_WA[i] * math.sin(TAU * u * 2 + i) + 40 * u * math.sin(i * 1.7)
+        y = E_Y[i] - E_V[i] * age
+        if y < -10: continue
+        b = math.sin(math.pi * u) * (0.65 + 0.35 * math.sin(TAU * E_FL[i] * u + i))
+        # a spark: a bright streak along its path (a short trail below it), with a hot head
+        vx = (x - (E_X[i] + E_WA[i] * math.sin(TAU * max(0, u - 0.01) * 2 + i) + 40 * max(0, u - 0.01) * math.sin(i * 1.7)))
+        tl = E_V[i] * 0.09
+        cv2.line(c, (int(x * 4), int(y * 4)), (int((x - vx * 3) * 4), int((y + tl) * 4)), float(b * 0.7), max(1, int(E_SZ[i] * 2.2)), cv2.LINE_AA, 2)
+        cv2.circle(c, (int(x * 4), int(y * 4)), int(E_SZ[i] * 3.2), float(b), -1, cv2.LINE_AA, 2)
+    return c
+
 def frame(t):
-    c = churn(t); ph = TAU * t / P
-    # rolling: the noise field scrolls upward through the cloud over the loop
-    sy = int(round((t / P) * H * 3)) % H; sy2 = int(round((t / P) * H * 5)) % H
-    nx = np.roll(NX, -sy, 0); ny = np.roll(NY, -sy, 0); nx2 = np.roll(NX2, -sy2, 0); ny2 = np.roll(NY2, -sy2, 0)
-    dx = (62 * nx + 16 * nx2 + 9 * np.sin(yy / 60 - 6 * ph)) * c
-    dy = (62 * ny + 16 * ny2 - 10 * (0.5 + 0.5 * np.sin(xx / 80 + 4 * ph))) * c
-    k = 0.09 * swell(t)                                         # swelling: sample from a point nearer the stem
-    dx = (dx + (xx - BASE[0]) * k / (1 + k)) * WARP
-    dy = (dy + (yy - BASE[1]) * k / (1 + k)) * WARP
-    f = cv2.remap(art, xx - dx, yy - dy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
-    fl = flash(t); pulse = 0.08 * c * (0.5 + 0.5 * math.sin(TAU * t / 1.7))
+    sy = int(round((t / P) * H * 2)) % H; sy2 = int(round((t / P) * H * 4)) % H
+    sm = 0.6 * np.roll(S1, -sy, 0) + 0.4 * np.roll(S2, -sy2, 0)
+    sm = np.clip((sm - 0.42) / 0.2, 0, 1) ** 1.2 * SMOKE_M
+    f = art * (1 - 0.55 * sm[..., None]) + np.array([45, 12, 10], np.float32) * 0.55 * sm[..., None]   # sooty smoke billows
+    lit = np.clip((0.6 * np.roll(S1, -sy, 0) + 0.4 * np.roll(S2, -sy2, 0) - 0.55) / 0.15, 0, 1) * SMOKE_M * LITZ
+    f = 255 - (255 - f) * (1 - (0.5 * lit)[..., None] * np.array([1.0, 0.6, 0.35], np.float32))      # lit by the blast
+    em = embers(t)
+    glow = cv2.GaussianBlur(em, (0, 0), 5) * 2.2
+    em = em * (1 - OCC); glow = glow * (1 - OCC)
+    f = 255 - (255 - f) * (1 - np.clip(glow, 0, 1)[..., None] * np.array([1.0, 0.55, 0.2], np.float32))
+    f = f * (1 - np.clip(em, 0, 1)[..., None]) + np.array([255, 236, 190], np.float32) * np.clip(em, 0, 1)[..., None]
+    fl = flash(t); pulse = 0.08 * (0.5 + 0.5 * math.sin(TAU * t / 1.7))
     g = np.clip((fl * 0.75 + pulse) * BRIGHT + fl * 0.25 * SKY, 0, 1)[..., None]
     f = 255 - (255 - f) * (1 - g * np.array([1.0, 0.92, 0.75], np.float32))     # white-hot light, screen blend
     warm = (fl * 0.22 * FACES)[..., None]
