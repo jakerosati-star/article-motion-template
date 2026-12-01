@@ -1,0 +1,20 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "If ‘Trumpcare’ Really Became a Thing, It’d Look Like This",
+  "subhead": "How Medicare for All would actually work, according to its foremost expert.",
+  "authors": [
+    {
+      "name": "JONATHAN COHN"
+    }
+  ],
+  "date": "NOVEMBER 27",
+  "accent": "#E4002B",
+  "output_prefix": "out/trumpcare-m4a",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}

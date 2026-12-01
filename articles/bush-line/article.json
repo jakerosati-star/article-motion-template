@@ -1,0 +1,20 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "The Bush Line. And the Other Bush Line.",
+  "subhead": "The road ahead, part the first.",
+  "authors": [
+    {
+      "name": "JONATHAN V. LAST"
+    }
+  ],
+  "date": "NOVEMBER 30",
+  "accent": "#E4002B",
+  "output_prefix": "out/bush-line",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}
