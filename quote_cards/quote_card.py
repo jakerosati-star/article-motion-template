@@ -51,12 +51,37 @@ def fit(words, wt, wd, width, max_h, start, lh_k):
     return f, ls
 
 def draw_lines(c, lines, f, x, y, lh, col, hi, hicol):
+    """each line is its own layer ('line', n); highlighted words are drawn twice: plain ('hiplain', n), shown until
+    the highlight sweeps through, and in the highlight colour ('hi', n)"""
     sp = text_len(' ', f)
     for li, ln in enumerate(lines):
         cx = x
         for i, w in ln:
-            c.alpha_composite(text_img(w, f, hicol if i in hi else col), (round(cx), round(y + li * lh)))
+            xy = (round(cx), round(y + li * lh))
+            if i in hi:
+                c.role = ('hiplain', li); c.alpha_composite(text_img(w, f, col), xy)
+                c.role = ('hi', li); c.alpha_composite(text_img(w, f, hicol), xy)
+            else:
+                c.role = ('line', li); c.alpha_composite(text_img(w, f, col), xy)
             cx += text_len(w, f) + sp
+
+class Scene:
+    """Records what a layout draws as separate tagged layers (role, RGBA image, position), so the same layout code
+    makes the static PNG (flatten) and the animation (anim.py moves each role over time)."""
+    def __init__(self, size, bg):
+        self.size, self.bg, self.layers, self.role = size, bg, [], None
+    def alpha_composite(self, im, xy=(0, 0)): self.layers.append((self.role, im.convert('RGBA'), tuple(int(v) for v in xy)))
+    def paste(self, im, xy=(0, 0)): self.alpha_composite(im, xy)
+    def flatten(self, skip=('hiplain',)):
+        c = Image.new('RGBA', self.size, self.bg)
+        for role, im, xy in self.layers:
+            if (role[0] if isinstance(role, tuple) else role) in skip: continue
+            c.alpha_composite(im, xy)
+        return c
+
+def rect(c, box, fill):
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    c.alpha_composite(Image.new('RGBA', (x1 - x0 + 1, y1 - y0 + 1), fill), (x0, y0))
 
 def qmark(size, col): return text_img('“', font(800, 75, size), col)
 
@@ -108,12 +133,12 @@ def byline(c, cfg, x, bottom, size, logo_h, align='left', photo=False):
     left = x if align == 'left' else x - (d + gap + tw + LINE)
     if photo:
         cy = bottom - th // 2
-        c.alpha_composite(avatar(cfg, d), (left, cy - d // 2))
+        c.role = 'avatar'; c.alpha_composite(avatar(cfg, d), (left, cy - d // 2))
     tx, ty, _, _ = name_tag(c, cfg, left + d + gap + (LINE if photo else 0), bottom, size, 'bottom')
     top = min(ty - LINE, bottom - th // 2 - d // 2) if photo else ty - LINE
     lg = logo('Horizontal Logo, White TRANSPARENT.png', logo_h)
     lx = left if align == 'left' else x - lg.width
-    c.alpha_composite(lg, (lx, top - 24 - lg.height))
+    c.role = 'logo'; c.alpha_composite(lg, (lx, top - 24 - lg.height))
     return top - 24 - lg.height
 
 def attribution_br(c, cfg, right, bottom, size, logo_h, photo=False):
@@ -123,13 +148,13 @@ def attribution_br(c, cfg, right, bottom, size, logo_h, photo=False):
 def name_tag(c, cfg, x, y, size, anchor='mid'):
     """white tag with a black border the same weight as the rule, so the rule runs straight into it.
     anchor: 'mid' (y = vertical centre), 'bottom' (y = bottom edge), 'center' (x, y = centre)"""
-    d = ImageDraw.Draw(c); fT = font(800, 80, size); t = text_img(cfg['author'], fT, RED)
+    fT = font(800, 80, size); t = text_img(cfg['author'], fT, RED); c.role = 'tag'
     pad = round(size * 0.45); tw, th = t.width + 2 * pad, round(size * 1.25)
     if anchor in ('mid', 'center'): y -= th // 2
     if anchor == 'bottom': y -= th
     if anchor == 'center': x -= tw // 2
-    d.rectangle([x - LINE, y - LINE, x + tw + LINE - 1, y + th + LINE - 1], fill=BLACK)
-    d.rectangle([x, y, x + tw - 1, y + th - 1], fill=WHITE)
+    rect(c, [x - LINE, y - LINE, x + tw + LINE - 1, y + th + LINE - 1], BLACK)
+    rect(c, [x, y, x + tw - 1, y + th - 1], WHITE)
     c.alpha_composite(t, (x + pad, y + round(size * 0.08)))
     return x, y, tw, th
 
@@ -147,7 +172,7 @@ A2_FMT = {
 def A2(cfg, variant, fmt='4x5'):
     """variant: '<backdrop>' or '<backdrop>+logotop'  (backdrop: red, deep, poster)"""
     kind, _, opt = variant.partition('+'); F = A2_FMT[fmt]; CW, CH = F['size']; side = F.get('side')
-    c = Image.new('RGBA', (CW, CH), BLACK)
+    c = Scene((CW, CH), BLACK)
     SP = F['split']; PW, PH = (SP, CH) if side else (CW, SP)
     src = Image.open(headshot_path(cfg)).convert('RGB')
     S0 = tuple(int(v) for v in np.asarray(src)[5, 5])               # the studio backdrop colour (top-left corner)
@@ -157,26 +182,27 @@ def A2(cfg, variant, fmt='4x5'):
     x0, y0 = min(0, px), min(0, py)
     big = backdrop_fill(kind, max(PW, px + src.width) - x0, max(PH, py + src.height) - y0)
     ph = swap_backdrop(src, S0, big.crop((px - x0, py - y0, px - x0 + src.width, py - y0 + src.height)))
-    big.paste(ph, (px - x0, py - y0)); c.paste(big.crop((-x0, -y0, -x0 + PW, -y0 + PH)), (0, 0))
-    d = ImageDraw.Draw(c)
+    big.paste(ph, (px - x0, py - y0)); c.role = 'photo'; c.paste(big.crop((-x0, -y0, -x0 + PW, -y0 + PH)), (0, 0))
     lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo'])
     if side:                                                         # 16:9: photo left, vertical rule, quote right
-        d.rectangle([SP, 0, CW, CH], fill=RED); d.rectangle([SP - LINE // 2, 0, SP + LINE // 2 - 1, CH], fill=BLACK)
+        c.role = 'panel'; rect(c, [SP, 0, CW - 1, CH - 1], RED); c.role = 'rule'; rect(c, [SP - LINE // 2, 0, SP + LINE // 2 - 1, CH - 1], BLACK)
         atop = attribution_br(c, cfg, CW - F['qr'], CH - 70, F['tag'], F['logo'])
         qx, qtop, qbot = F['qx'], F['qtop'], atop - 40
     else:
-        d.rectangle([0, SP, CW, CH], fill=RED); d.rectangle([0, SP - LINE // 2, CW, SP + LINE // 2 - 1], fill=BLACK)
+        c.role = 'panel'; rect(c, [0, SP, CW - 1, CH - 1], RED); c.role = 'rule'; rect(c, [0, SP - LINE // 2, CW - 1, SP + LINE // 2 - 1], BLACK)
         tx, ty, tw, th = name_tag(c, cfg, F['qx'], SP, F['tag'])
+        c.role = 'logo'
         if opt == 'logotop': c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height)); qbot = CH - F['qbot']
         else: c.alpha_composite(lg, (CW - 70 - lg.width, CH - 70 - lg.height)); qbot = CH - F['qbot'] - 70
         qx, qtop = F['qx'], SP + F['qtop']
-        c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, qtop - round(F['qm'] * 0.82)))
+        c.role = 'qmark'; c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, qtop - round(F['qm'] * 0.82)))
     words, hi = tokens(cfg['quote'], cfg.get('highlight'))
     f, ls = fit(words, 700, 75, CW - qx - F['qr'], qbot - qtop, F['q'], 1.06); lh = round(f.size * 1.06)
     if side:                                                         # 16:9: quote block (with its mark) centred in the panel
         qtop = qtop + (qbot - qtop - len(ls) * lh) // 2
-        c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, qtop - round(F['qm'] * 0.82)))
+        c.role = 'qmark'; c.alpha_composite(qmark(F['qm'], BLACK), (qx - 8, qtop - round(F['qm'] * 0.82)))
     draw_lines(c, ls, f, qx, qtop, lh, WHITE, hi, BLACK)
+    c.meta = dict(side=side, split=SP, photo_box=(0, 0, PW, PH))
     return c
 
 # ---- B2 ------------------------------------------------------------------------------------------------------------
@@ -190,8 +216,8 @@ B2_FMT = {
 
 def B2(cfg, fmt='4x5'):
     F = B2_FMT[fmt]; CW, CH = F['size']
-    c = Image.new('RGBA', (CW, CH), RED)
-    c.alpha_composite(qmark(F['qm'], BLACK), (F['x'] - 12, F['qmy']))
+    c = Scene((CW, CH), RED); c.meta = dict(side=False)
+    c.role = 'qmark'; c.alpha_composite(qmark(F['qm'], BLACK), (F['x'] - 12, F['qmy']))
     words, hi = tokens(cfg['quote'], cfg.get('highlight'))
     qh = F['qbot'] - F['qtop']
     f, ls = fit(words, 800, 75, CW - F['x'] - F['r'], qh, F['q'], 1.02)
@@ -210,6 +236,6 @@ if __name__ == '__main__':
     out = os.path.join(base, cfg.get('out', 'card'))
     for L in cfg.get('layouts', ['A2-poster+logotop', 'B2']):
         for fm in fmts:
-            im = A2(cfg, L.split('-', 1)[1], fm) if L.startswith('A2') else B2(cfg, fm)
+            im = (A2(cfg, L.split('-', 1)[1], fm) if L.startswith('A2') else B2(cfg, fm)).flatten()
             name = 'A2' if L.startswith('A2') else 'B2'
             im.convert('RGB').save(f'{out}_{name}_{fm}.png'); print('wrote', f'{out}_{name}_{fm}.png')
