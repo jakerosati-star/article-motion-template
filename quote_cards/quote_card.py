@@ -85,6 +85,15 @@ def swap_backdrop(im, src_bg, fill):
 
 LINE = 6                                                             # the black rule / tag border weight
 
+def tag_width(cfg, size):
+    return text_img(cfg['author'], font(800, 80, size), RED).width + 2 * round(size * 0.45)
+
+def attribution_br(c, cfg, right, bottom, size, logo_h):
+    """bottom-right attribution (16:9): the logo above the bordered name tag, both right-aligned"""
+    tx, ty, tw, th = name_tag(c, cfg, right - tag_width(cfg, size), bottom, size, 'bottom')
+    lg = logo('Horizontal Logo, White TRANSPARENT.png', logo_h); c.alpha_composite(lg, (right - lg.width, ty - LINE - 24 - lg.height))
+    return ty - LINE - 24 - lg.height                                   # top of the attribution block
+
 def name_tag(c, cfg, x, y, size, anchor='mid'):
     """white tag with a black border the same weight as the rule, so the rule runs straight into it.
     anchor: 'mid' (y = vertical centre), 'bottom' (y = bottom edge), 'center' (x, y = centre)"""
@@ -106,7 +115,7 @@ A2_FMT = {
     '4x5':  dict(size=(1080, 1350), split=560,  s=0.70, ph=('c', 0),   tag=36, logo=70, qm=170, qtop=160, qx=70,  qr=70,  qbot=80,  q=84),
     '1x1':  dict(size=(1080, 1080), split=470,  s=0.60, ph=('c', 0),   tag=32, logo=58, qm=130, qtop=125, qx=64,  qr=64,  qbot=60,  q=72),
     '9x16': dict(size=(1080, 1920), split=860,  s=0.85, ph=('c', 200), tag=40, logo=80, qm=170, qtop=150, qx=64,  qr=140, qbot=420, q=92),
-    '16x9': dict(size=(1920, 1080), split=760,  s=1.00, ph=(-120, 80), tag=36, logo=64, qm=150, qtop=190, qx=860, qr=80,  qbot=90,  q=80, side=True),
+    '16x9': dict(size=(1920, 1080), split=760,  s=1.00, ph=(-120, 80), tag=36, logo=64, qm=150, qtop=150, qx=860, qr=80,  qbot=90,  q=80, side=True),
 }
 
 def A2(cfg, variant, fmt='4x5'):
@@ -127,9 +136,8 @@ def A2(cfg, variant, fmt='4x5'):
     lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo'])
     if side:                                                         # 16:9: photo left, vertical rule, quote right
         d.rectangle([SP, 0, CW, CH], fill=RED); d.rectangle([SP - LINE // 2, 0, SP + LINE // 2 - 1, CH], fill=BLACK)
-        tx, ty, tw, th = name_tag(c, cfg, SP, CH - 150, F['tag'], 'center')
-        c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height))
-        qx, qtop, qbot = F['qx'], F['qtop'], CH - F['qbot']
+        atop = attribution_br(c, cfg, CW - F['qr'], CH - 70, F['tag'], F['logo'])
+        qx, qtop, qbot = F['qx'], F['qtop'], atop - 40
     else:
         d.rectangle([0, SP, CW, CH], fill=RED); d.rectangle([0, SP - LINE // 2, CW, SP + LINE // 2 - 1], fill=BLACK)
         tx, ty, tw, th = name_tag(c, cfg, F['qx'], SP, F['tag'])
@@ -163,6 +171,7 @@ def B2(cfg, fmt='4x5'):
     f, ls = fit(words, 800, 75, CW - F['x'] - F['r'], qh, F['q'], 1.02)
     lh = round(f.size * 1.02); y0 = F['qtop'] + (qh - len(ls) * lh) // 2
     draw_lines(c, ls, f, F['x'], y0, lh, BLACK, hi, WHITE)
+    if fmt == '16x9': attribution_br(c, cfg, CW - F['r'], F['tagy'], F['tag'], F['logo']); return c
     tx, ty, tw, th = name_tag(c, cfg, F['x'], F['tagy'], F['tag'], 'bottom')
     lg = logo('Horizontal Logo, White TRANSPARENT.png', F['logo']); c.alpha_composite(lg, (tx, ty - LINE - 24 - lg.height))
     return c
