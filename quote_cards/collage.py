@@ -61,22 +61,27 @@ def strip(txt, size, fg=INK, bg=PAPER, rot=0.0, seed=0, wt=800, wd=75, padx=None
     p = p.rotate(rot, resample=Image.BICUBIC, expand=True)
     return shadow(p, blur=6, off=(3, 6), alpha=0.5)
 
-def sticker(cut, border=18, seed=0):
-    """cut-out with a thick, slightly irregular white border and a drop shadow (the podcast-art treatment)"""
+def sticker(cut, border=24, seed=0, facet=None):
+    """cut-out with a solid off-white border cut in straight segments, like it was trimmed with scissors (the
+    podcast-art treatment): dilate the silhouette, then simplify its outline to a polygon. The simplification
+    tolerance (facet) stays well under the border width, so the polygon never cuts into the person."""
+    facet = facet or border * 0.55
     a = np.asarray(cut.getchannel('A')).astype(np.float32) / 255
-    pad = border * 3
-    A = np.pad(a, pad)
-    core = (A > 0.45).astype(np.uint8)
+    pad = border * 3; A = np.pad(a, pad)
+    core = (A > 0.35).astype(np.uint8)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * border + 1, 2 * border + 1))
-    ring = cv2.dilate(core, k).astype(np.float32)
-    # rough the outer edge a touch, like hand-cut paper
-    n = cv2.GaussianBlur(np.random.default_rng(seed).normal(0, 1, ring.shape).astype(np.float32), (0, 0), 3) * 0.9
-    ring = cv2.GaussianBlur(ring, (0, 0), 2.2) + n * 0.25
-    ring = np.clip((ring - 0.5) * 6 + 0.5, 0, 1)
-    out = Image.new('RGBA', (A.shape[1], A.shape[0]), (0, 0, 0, 0))
-    wl = Image.new('RGBA', out.size, PAPER + (255,)); wl.putalpha(Image.fromarray((ring * 255).astype(np.uint8)))
-    out.alpha_composite(wl); out.alpha_composite(cut, (pad, pad))
-    return shadow(out, blur=14, off=(8, 14), alpha=0.55)
+    grown = cv2.dilate(core, k)
+    cs, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    S = 4; m = Image.new('L', (A.shape[1] * S, A.shape[0] * S), 0); d = ImageDraw.Draw(m)
+    for cnt in cs:
+        poly = cv2.approxPolyDP(cnt, facet, True)[:, 0, :]
+        d.polygon([(float(x) * S, float(y) * S) for x, y in poly], fill=255)
+    m = m.resize((A.shape[1], A.shape[0]), Image.LANCZOS)
+    g = np.random.default_rng(seed).normal(0, 2.5, (A.shape[0], A.shape[1], 1))
+    paper_ = Image.fromarray(np.clip(np.float32((236, 236, 230)) + g, 0, 255).astype(np.uint8)).convert('RGBA')
+    paper_.putalpha(m)
+    out = Image.new('RGBA', paper_.size, (0, 0, 0, 0)); out.alpha_composite(paper_); out.alpha_composite(cut, (pad, pad))
+    return shadow(out, blur=10, off=(6, 10), alpha=0.4)
 
 def ship(h, name='Ship Icon Logo, White TRANSPARENT.png'): return Q.logo(name, h)
 
@@ -92,7 +97,7 @@ def load_cut(cfg, scale):
 # ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
 def C1(cfg):
     c = texture(W, H, kind='bg-red')                  # brand red background
-    st, b = sticker(load_cut(cfg, 0.62), border=16, seed=1)
+    st, b = sticker(load_cut(cfg, 0.62), border=26, seed=1)
     c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
     words, hi, f, ls, lh = quote_lines(cfg, W - 150, 560, 84)
     c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
@@ -104,7 +109,7 @@ def C1(cfg):
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
 def C2(cfg):
     c = texture(W, H, kind='bg-black')                # brand black background
-    st, b = sticker(load_cut(cfg, 0.58), border=16, seed=2)
+    st, b = sticker(load_cut(cfg, 0.58), border=26, seed=2)
     c.alpha_composite(st, (W - st.width + 90, H - st.height + 80))
     words, hi, f, ls, lh = quote_lines(cfg, W - 190, 700, 66, wt=800, lhk=1.38)
     y = 90; r = np.random.default_rng(5)
@@ -135,7 +140,7 @@ def C3(cfg):
     p, pad = paper(W + 80, H - SP + 60, RED, rough=9, seed=4, grain=False)
     red = texture(p.width, p.height, kind='bg-red'); red.putalpha(p.getchannel('A')); p = red      # brand red, torn
     sh, b = shadow(p, blur=12, off=(0, -8), alpha=0.5)
-    st, sb = sticker(load_cut(cfg, 0.58), border=16, seed=5)
+    st, sb = sticker(load_cut(cfg, 0.58), border=24, seed=5)
     c.alpha_composite(st, ((W - st.width) // 2 + 40, SP - st.height + 300))     # her shoulders tuck under the tear
     c.alpha_composite(sh, (-40 - pad - b, SP - pad - b))
     n, _ = strip(cfg['author'], 40, rot=-3, seed=6); c.alpha_composite(n, (50, SP - 40))
