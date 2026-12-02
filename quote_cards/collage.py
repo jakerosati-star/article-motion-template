@@ -114,7 +114,7 @@ def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0):
             else:
                 c.role = ('line', li); c.alpha_composite(text_img(w, f, col), xy)
 
-def ship(h, name='Ship Icon Logo, White TRANSPARENT.png'): return Q.logo(name, h)
+def ship(h, name='Horizontal Logo, White TRANSPARENT.png'): return Q.logo(name, h)   # full wordmark: ship + THE BULWARK
 
 def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
     """fit the quote; then avoid a lone word on the last line by easing the size down a little (up to 12%)"""
@@ -146,16 +146,16 @@ def scene(kind, size):
 # qs = starting type size; qm = (quote-mark size, x, y); name = (x, y, type size); logo = (x, bottom, height).
 # 9:16 keeps the quote, name, logo and her face out of the platform overlays (top 250, bottom 420, right 140).
 C1_FMT = {
-    '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=470, qs=84, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 96)),
-    '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=380, qs=78, qm=(220, 50, 10),  name=(56, 845, 40),  logo=(70, 1020, 80)),
-    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=540, qs=90, qm=(240, 56, 250), name=(56, 1290, 44), logo=(70, 1480, 88)),
-    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=520, qs=80, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1025, 84)),
+    '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=470, qs=84, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 70)),
+    '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=380, qs=78, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
+    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=540, qs=90, qm=(240, 56, 250), name=(56, 1290, 44), logo=(64, 1480, 72)),
+    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=520, qs=80, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
 }
 C2_FMT = {
-    '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=560, qs=66, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(80, 1280, 90)),
-    '1x1':  dict(size=(1080, 1080), st=0.48, off=(70, 110),  qx=64, qtop=190, qw=840, qh=420, qs=60, qm=(220, 50, 10),  name=(60, 830, 40),  logo=(70, 1025, 80)),
-    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=990, extend=300, qx=64, qtop=420, qw=800, qh=560, qs=72, qm=(240, 56, 250), name=(60, 1290, 42), logo=(70, 1480, 88)),
-    '16x9': dict(size=(1920, 1080), st=0.92, off=(120, 150), qx=80, qtop=230, qw=860, qh=560, qs=62, qm=(240, 70, 10),  name=(80, 830, 42),  logo=(90, 1025, 84)),
+    '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=560, qs=66, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(75, 1275, 70)),
+    '1x1':  dict(size=(1080, 1080), st=0.48, off=(70, 110),  qx=64, qtop=190, qw=840, qh=420, qs=60, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
+    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=990, extend=300, qx=64, qtop=420, qw=800, qh=560, qs=72, qm=(240, 56, 250), name=(60, 1290, 42), logo=(64, 1480, 72)),
+    '16x9': dict(size=(1920, 1080), st=0.92, off=(120, 150), qx=80, qtop=230, qw=860, qh=560, qs=62, qm=(240, 70, 10),  name=(80, 830, 42),  logo=(90, 1010, 66)),
 }
 
 def place_sticker(c, cfg, F, seed):
@@ -163,8 +163,11 @@ def place_sticker(c, cfg, F, seed):
     y = F['top'] if 'top' in F else CH - st.height + F['off'][1]        # 'top' pins the sticker's top edge instead
     c.role = 'sticker'; c.alpha_composite(st, (CW - st.width + F['off'][0], y))
 
-def name_logo(c, cfg, F, fg, bg, rot, seed):
-    x, y, sz = F['name']; n, _ = strip(cfg['author'], sz, fg=fg, bg=bg, rot=rot, seed=seed); c.role = 'name'; c.alpha_composite(n, (x, y))
+def name_logo(c, cfg, F, fg, bg, rot, seed, qend=None):
+    """name strip + wordmark. name=('after', gap, size) puts the strip right under the quote (qend = its bottom)"""
+    x, y, sz = F['name']
+    if x == 'after': x, y = F['qx'] - 14, qend + y
+    n, _ = strip(cfg['author'], sz, fg=fg, bg=bg, rot=rot, seed=seed); c.role = 'name'; c.alpha_composite(n, (x, y))
     lx, lb, lh = F['logo']; lg = ship(lh); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
 
 def C1(cfg, fmt='4x5'):
@@ -173,7 +176,7 @@ def C1(cfg, fmt='4x5'):
     words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], lhk=1.22)
     m, mx, my = F['qm']; c.role = 'qmark'; c.alpha_composite(Q.qmark(m, BLACK), (mx, my))
     lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, WHITE, BLACK, seed=11)
-    name_logo(c, cfg, F, INK, PAPER, 4, 3)
+    name_logo(c, cfg, F, INK, PAPER, 2, 3, qend=F['qtop'] + len(ls) * lh)
     return c
 
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
@@ -198,7 +201,7 @@ def C2(cfg, fmt='4x5'):
             c.role = ('line', li); c.alpha_composite(s_, (x - 10, y - 8))
             x += s_.width - 26
         y += lh
-    name_logo(c, cfg, F, WHITE, RED, -3, 9)
+    name_logo(c, cfg, F, WHITE, RED, -2, 9, qend=y)
     return c
 
 FORMATS = ['4x5', '1x1', '9x16', '16x9']
