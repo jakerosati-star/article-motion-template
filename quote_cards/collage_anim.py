@@ -1,0 +1,98 @@
+"""Animated collage quote cards (C1, C2): a 10s loop. Everything is 'slapped on' like paper: each piece drops in
+slightly large and twisted, lands with a small overshoot, and casts its shadow as it lands.
+  0.10-0.55  the author sticker slaps on (bottom-right), then sways gently for the rest of the loop
+  0.30       the quote mark (C1)
+  0.45-      the quote, line by line ~0.16s apart (C1: lines rise in; C2: each torn strip slaps on)
+  then       C1: the torn paper patches slap on behind the key phrase and the words turn black
+  after      the name strip slaps on, then the ship logo pops
+  9.30-9.85  everything but the background fades out, so the loop restarts cleanly
+Usage: python3 collage_anim.py <card.json> [--layouts C1,C2] [--still t1,t2]"""
+import os, sys, json, math, subprocess
+import numpy as np
+from PIL import Image
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import collage, anim
+from anim import clamp, eoc, ramp, merge_roles, with_alpha
+
+P = 10.0; FPS = 30; N = int(P * FPS); TAU = 2 * math.pi
+OUT0, OUTD = 9.30, 0.55
+
+def slap(c, im, xy, t, t0, d=0.32, twist=4.0, big=0.16, out=1.0):
+    """drop in from slightly larger and twisted, land with a small overshoot"""
+    u = ramp(t, t0, d)
+    if u <= 0: return
+    e = anim.eob(u, 1.6)
+    s = 1 + big * (1 - e); rot = twist * (1 - e)
+    if abs(s - 1) > 1e-3 or abs(rot) > 0.05:
+        w, h = im.size
+        r = im.resize((max(1, round(w * s)), max(1, round(h * s))), Image.BICUBIC)
+        if abs(rot) > 0.05: r = r.rotate(rot, resample=Image.BICUBIC, expand=True)
+        xy = (round(xy[0] + w / 2 - r.width / 2), round(xy[1] + h / 2 - r.height / 2)); im = r
+    c.alpha_composite(with_alpha(im, min(1, u * 4) * out), xy)
+
+class CollageCard:
+    def __init__(self, scene, kind):
+        self.sway = 1.2; self.kind = kind; self.R = merge_roles(scene); self.W, self.H = scene.size
+        self.lines = sorted({r[1] for r in self.R if isinstance(r, tuple)})
+        self.t_line = lambda n: 0.45 + 0.16 * n
+        last = self.t_line(max(self.lines)) if self.lines else 0.5
+        self.patch_lines = sorted(r[1] for r in self.R if isinstance(r, tuple) and r[0] == 'patch')
+        self.t_patch = last + 0.25
+        self.t_name = (self.t_patch + 0.15 * len(self.patch_lines) + 0.15) if self.patch_lines else last + 0.3
+        self.t_logo = self.t_name + 0.2
+        rr = np.random.default_rng(3); self.twist = {n: float(rr.uniform(-6, 6)) for n in self.lines}
+
+    def frame(self, t):
+        R = self.R; c = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 255))
+        out = 1 - eoc(ramp(t, OUT0, OUTD))
+        c.alpha_composite(*R['bg'])
+        if 'sticker' in R:                                          # slaps on, then a slow sway
+            im, xy = R['sticker']
+            u = ramp(t, 0.10, 0.45)
+            if u > 0:
+                sway = self.sway * math.sin(TAU * (t - 0.55) / 5.0) * clamp((t - 0.55) / 1.0)
+                e = anim.eob(u, 1.6); s = 1 + 0.12 * (1 - e); rot = -7 * (1 - e) + sway
+                w, h = im.size
+                r = im.resize((round(w * s), round(h * s)), Image.BICUBIC).rotate(rot, resample=Image.BICUBIC, expand=True)
+                c.alpha_composite(with_alpha(r, min(1, u * 4) * out), (round(xy[0] + w / 2 - r.width / 2), round(xy[1] + h / 2 - r.height / 2)))
+        if 'qmark' in R: slap(c, *R['qmark'], t, 0.30, twist=-8, big=0.4, out=out)
+        for n in self.lines:
+            t0 = self.t_line(n)
+            if self.kind == 'C2':                                   # each torn strip slaps on
+                slap(c, *R[('line', n)], t, t0, d=0.30, twist=self.twist[n], big=0.12, out=out)
+                continue
+            u = eoc(ramp(t, t0, 0.42))                              # C1: lines rise in
+            if u <= 0: continue
+            dy = round(26 * (1 - u)); al = u * out
+            if ('patch', n) in R:
+                k = self.patch_lines.index(n)
+                slap(c, *R[('patch', n)], t, self.t_patch + 0.15 * k, d=0.28, twist=5 * (-1) ** k, big=0.2, out=out)
+            for kind in ('line',):
+                if (kind, n) in R:
+                    im, xy = R[(kind, n)]; c.alpha_composite(with_alpha(im, al), (xy[0], xy[1] + dy))
+            if ('hi', n) in R:                                      # white until its paper lands, then black
+                k = self.patch_lines.index(n) if n in self.patch_lines else 0
+                sw = ramp(t, self.t_patch + 0.15 * k + 0.12, 0.12)
+                im, xy = R[('hiplain', n)]; c.alpha_composite(with_alpha(im, al * (1 - sw)), (xy[0], xy[1] + dy))
+                im, xy = R[('hi', n)]; c.alpha_composite(with_alpha(im, al * sw), (xy[0], xy[1] + dy))
+        if 'name' in R: slap(c, *R['name'], t, self.t_name, d=0.30, twist=-6, big=0.18, out=out)
+        if 'logo' in R: slap(c, *R['logo'], t, self.t_logo, d=0.30, twist=8, big=0.3, out=out)
+        return c.convert('RGB')
+
+def render(card, path):
+    enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{card.W}x{card.H}', '-r', str(FPS), '-i', '-',
+                            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'slow', '-movflags', '+faststart', path], stdin=subprocess.PIPE)
+    for i in range(N): enc.stdin.write(np.asarray(card.frame(i / FPS)).tobytes())
+    enc.stdin.close(); enc.wait()
+
+if __name__ == '__main__':
+    path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
+    arg = lambda k, d: sys.argv[sys.argv.index(k) + 1].split(',') if k in sys.argv else d
+    out = os.path.join(base, cfg.get('out', 'card'))
+    for L in arg('--layouts', ['C1', 'C2']):
+        card = CollageCard(getattr(collage, L)(cfg), L)
+        stills = [float(v) for v in arg('--still', [])]
+        if stills:
+            for t in stills: card.frame(t).save(f'{out}_{L}_4x5_t{t:.2f}.png')
+            continue
+        p = f'{out}_{L}_4x5.mp4'; print('rendering', p, flush=True); render(card, p)

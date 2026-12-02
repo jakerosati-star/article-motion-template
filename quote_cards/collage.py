@@ -105,9 +105,14 @@ def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0):
             p = p.rotate(float(r.uniform(-1.5, 1.5)), resample=Image.BICUBIC, expand=True)
             p, _ = shadow(p, blur=6, off=(3, 6), alpha=0.45)
             cxp = (x0 + x1) / 2; cyp = y + li * lh + (bb[1] + bb[3]) / 2
-            c.alpha_composite(p, (round(cxp - p.width / 2), round(cyp - p.height / 2)))
+            c.role = ('patch', li); c.alpha_composite(p, (round(cxp - p.width / 2), round(cyp - p.height / 2)))
         for cx, i, w, h_ in pos:
-            c.alpha_composite(text_img(w, f, hicol if h_ else col), (round(cx), round(y + li * lh)))
+            xy = (round(cx), round(y + li * lh))
+            if h_:          # the emphasised words: plain first, turning black once the paper lands behind them
+                c.role = ('hiplain', li); c.alpha_composite(text_img(w, f, col), xy)
+                c.role = ('hi', li); c.alpha_composite(text_img(w, f, hicol), xy)
+            else:
+                c.role = ('line', li); c.alpha_composite(text_img(w, f, col), xy)
 
 def ship(h, name='Ship Icon Logo, White TRANSPARENT.png'): return Q.logo(name, h)
 
@@ -125,23 +130,28 @@ def load_cut(cfg, scale):
     return c.resize((round(c.width * scale), round(c.height * scale)), Image.LANCZOS)
 
 # ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
+def scene(kind):
+    """a Scene (quote_card.py) so the same drawing makes the still and the animation; the background is its own layer"""
+    c = Q.Scene((W, H), (0, 0, 0)); c.meta = dict(side=False, style='collage')
+    c.role = 'bg'; c.alpha_composite(texture(W, H, kind=kind)); return c
+
 def C1(cfg):
-    c = texture(W, H, kind='bg-red')                  # brand red background
+    c = scene('bg-red')                                # brand red background
     st, b = sticker(load_cut(cfg, 0.62), border=26, seed=1)
-    c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 150 - 30, 560, 84)    # leave room for the space around the patch
-    c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
+    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 150 - 30, 600, 84, lhk=1.22)   # leave room for the space around the patch
+    c.role = 'qmark'; c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
     lines_with_patches(c, ls, f, 75, 190, lh, hi, WHITE, BLACK, seed=11)
-    n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.alpha_composite(n, (60, H - 300))
-    lg = ship(96); c.alpha_composite(lg, (75, H - 75 - lg.height))
+    n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.role = 'name'; c.alpha_composite(n, (60, H - 300))
+    lg = ship(96); c.role = 'logo'; c.alpha_composite(lg, (75, H - 75 - lg.height))
     return c
 
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
 def C2(cfg):
-    c = texture(W, H, kind='bg-black')                # brand black background
+    c = scene('bg-black')                              # brand black background
     st, b = sticker(load_cut(cfg, 0.58), border=26, seed=2)
-    c.alpha_composite(st, (W - st.width + 90, H - st.height + 80))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 190, 700, 66, wt=800, lhk=1.38)
+    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 90, H - st.height + 80))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 190, 760, 66, wt=800, lhk=1.5)
     y = 90; r = np.random.default_rng(5)
     for li, ln in enumerate(ls):
         # a strip per line; highlighted words go on their own red strip, tucked into the line
@@ -155,11 +165,11 @@ def C2(cfg):
         x = 70 + int(r.integers(-6, 14))
         for txt, h_ in segs:
             s_, pad = strip(txt, f.size, fg=INK, bg=YELLOW if h_ else PAPER, rot=float(r.uniform(-1.6, 1.6)), seed=li * 7 + len(txt), wd=75)
-            c.alpha_composite(s_, (x - 10, y - 8))
+            c.role = ('line', li); c.alpha_composite(s_, (x - 10, y - 8))
             x += s_.width - 26
         y += lh
-    n, _ = strip(cfg['author'], 44, fg=WHITE, bg=RED, rot=-3, seed=9); c.alpha_composite(n, (70, H - 330))
-    lg = ship(90); c.alpha_composite(lg, (80, H - 70 - lg.height))
+    n, _ = strip(cfg['author'], 44, fg=WHITE, bg=RED, rot=-3, seed=9); c.role = 'name'; c.alpha_composite(n, (70, H - 330))
+    lg = ship(90); c.role = 'logo'; c.alpha_composite(lg, (80, H - 70 - lg.height))
     return c
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
@@ -184,4 +194,5 @@ if __name__ == '__main__':
     path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
     out = os.path.join(base, cfg.get('out', 'card'))
     for fn in (C1, C2, C3):
-        fn(cfg).convert('RGB').save(f'{out}_{fn.__name__}_4x5.png'); print('wrote', f'{out}_{fn.__name__}_4x5.png')
+        im = fn(cfg); im = im.flatten() if hasattr(im, 'flatten') else im
+        im.convert('RGB').save(f'{out}_{fn.__name__}_4x5.png'); print('wrote', f'{out}_{fn.__name__}_4x5.png')
