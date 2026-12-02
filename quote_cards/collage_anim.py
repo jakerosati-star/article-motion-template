@@ -6,7 +6,7 @@ slightly large and twisted, lands with a small overshoot, and casts its shadow a
   in step    C1: as each line with the key phrase arrives, its torn paper patch slaps on and the words turn black
   after      the name strip slaps on, then the ship logo pops
   9.30-9.85  everything but the background fades out, so the loop restarts cleanly
-Usage: python3 collage_anim.py <card.json> [--layouts C1,C2] [--still t1,t2]"""
+Usage: python3 collage_anim.py <card.json> [--layouts C1,C2] [--formats 4x5,1x1,9x16,16x9]"""
 import os, sys, json, math, subprocess
 import numpy as np
 from PIL import Image
@@ -89,9 +89,6 @@ if __name__ == '__main__':
     arg = lambda k, d: sys.argv[sys.argv.index(k) + 1].split(',') if k in sys.argv else d
     out = os.path.join(base, cfg.get('out', 'card'))
     for L in arg('--layouts', ['C1', 'C2']):
-        card = CollageCard(getattr(collage, L)(cfg), L)
-        stills = [float(v) for v in arg('--still', [])]
-        if stills:
-            for t in stills: card.frame(t).save(f'{out}_{L}_4x5_t{t:.2f}.png')
-            continue
-        p = f'{out}_{L}_4x5.mp4'; print('rendering', p, flush=True); render(card, p)
+        for fm in arg('--formats', collage.FORMATS):
+            card = CollageCard(getattr(collage, L)(cfg, fm), L)
+            p = f'{out}_{L}_{fm}.mp4'; print('rendering', p, flush=True); render(card, p)

@@ -126,38 +126,65 @@ def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
         f = font(wt, 75, f.size - 1); ls = wrap(words, f, width)
     return words, hi, f, ls, round(f.size * lhk)
 
-def load_cut(cfg, scale):
+def load_cut(cfg, scale, extend=0):
+    """the person cut-out; extend > 0 continues the bottom (the photo's cropped torso) downward by that many px of
+    the final size, repeating its last rows, so a sticker placed high still runs off the bottom of the frame"""
     c = Image.open(os.path.join(HERE, 'cutouts', cfg['headshot'] + '.png')).convert('RGBA')
     c = c.crop(c.getbbox())
+    if extend:
+        e = round(extend / scale); a = np.asarray(c)
+        c = Image.fromarray(np.concatenate([a, np.repeat(a[-3:-2], e, 0)], 0))
     return c.resize((round(c.width * scale), round(c.height * scale)), Image.LANCZOS)
 
 # ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
-def scene(kind):
+def scene(kind, size):
     """a Scene (quote_card.py) so the same drawing makes the still and the animation; the background is its own layer"""
-    c = Q.Scene((W, H), (0, 0, 0)); c.meta = dict(side=False, style='collage')
-    c.role = 'bg'; c.alpha_composite(texture(W, H, kind=kind)); return c
+    c = Q.Scene(size, (0, 0, 0)); c.meta = dict(side=False, style='collage')
+    c.role = 'bg'; c.alpha_composite(texture(*size, kind=kind)); return c
 
-def C1(cfg):
-    c = scene('bg-red')                                # brand red background
-    st, b = sticker(load_cut(cfg, 0.62), border=26, seed=1)
-    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 70, H - st.height + 150))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 150 - 30, 470, 84, lhk=1.22)   # leave room for the space around the patch
-    c.role = 'qmark'; c.alpha_composite(Q.qmark(280, BLACK), (56, 20))
-    lines_with_patches(c, ls, f, 75, 240, lh, hi, WHITE, BLACK, seed=11)
-    n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.role = 'name'; c.alpha_composite(n, (60, H - 300))
-    lg = ship(96); c.role = 'logo'; c.alpha_composite(lg, (75, H - 75 - lg.height))
+# per-format geometry. st = sticker scale, off = how far it overhangs the right / bottom edges. Quote: qx, qtop, qw, qh,
+# qs = starting type size; qm = (quote-mark size, x, y); name = (x, y, type size); logo = (x, bottom, height).
+# 9:16 keeps the quote, name, logo and her face out of the platform overlays (top 250, bottom 420, right 140).
+C1_FMT = {
+    '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=470, qs=84, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 96)),
+    '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=380, qs=78, qm=(220, 50, 10),  name=(56, 845, 40),  logo=(70, 1020, 80)),
+    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=540, qs=90, qm=(240, 56, 250), name=(56, 1290, 44), logo=(70, 1480, 88)),
+    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=520, qs=80, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1025, 84)),
+}
+C2_FMT = {
+    '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=560, qs=66, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(80, 1280, 90)),
+    '1x1':  dict(size=(1080, 1080), st=0.48, off=(70, 110),  qx=64, qtop=190, qw=840, qh=420, qs=60, qm=(220, 50, 10),  name=(60, 830, 40),  logo=(70, 1025, 80)),
+    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=990, extend=300, qx=64, qtop=420, qw=800, qh=560, qs=72, qm=(240, 56, 250), name=(60, 1290, 42), logo=(70, 1480, 88)),
+    '16x9': dict(size=(1920, 1080), st=0.92, off=(120, 150), qx=80, qtop=230, qw=860, qh=560, qs=62, qm=(240, 70, 10),  name=(80, 830, 42),  logo=(90, 1025, 84)),
+}
+
+def place_sticker(c, cfg, F, seed):
+    CW, CH = F['size']; st, b = sticker(load_cut(cfg, F['st'], F.get('extend', 0)), border=26, seed=seed)
+    y = F['top'] if 'top' in F else CH - st.height + F['off'][1]        # 'top' pins the sticker's top edge instead
+    c.role = 'sticker'; c.alpha_composite(st, (CW - st.width + F['off'][0], y))
+
+def name_logo(c, cfg, F, fg, bg, rot, seed):
+    x, y, sz = F['name']; n, _ = strip(cfg['author'], sz, fg=fg, bg=bg, rot=rot, seed=seed); c.role = 'name'; c.alpha_composite(n, (x, y))
+    lx, lb, lh = F['logo']; lg = ship(lh); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
+
+def C1(cfg, fmt='4x5'):
+    F = C1_FMT[fmt]; c = scene('bg-red', F['size'])     # brand red background
+    place_sticker(c, cfg, F, 1)
+    words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], lhk=1.22)
+    m, mx, my = F['qm']; c.role = 'qmark'; c.alpha_composite(Q.qmark(m, BLACK), (mx, my))
+    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, WHITE, BLACK, seed=11)
+    name_logo(c, cfg, F, INK, PAPER, 4, 3)
     return c
 
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
-def C2(cfg):
-    c = scene('bg-black')                              # brand black background
-    st, b = sticker(load_cut(cfg, 0.58), border=26, seed=2)
-    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 90, H - st.height + 150))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 250, 560, 66, wt=800, lhk=1.5)
-    c.role = 'qmark'; c.alpha_composite(Q.qmark(280, PAPER), (56, 20))
-    y = 250; r = np.random.default_rng(5)
+def C2(cfg, fmt='4x5'):
+    F = C2_FMT[fmt]; c = scene('bg-black', F['size'])   # brand black background
+    place_sticker(c, cfg, F, 2)
+    words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], wt=800, lhk=1.5)
+    m, mx, my = F['qm']; c.role = 'qmark'; c.alpha_composite(Q.qmark(m, PAPER), (mx, my))
+    y = F['qtop']; r = np.random.default_rng(5)
     for li, ln in enumerate(ls):
-        # a strip per line; highlighted words go on their own red strip, tucked into the line
+        # a strip per line; highlighted words go on their own yellow strip, tucked into the line
         segs, cur, curhi = [], [], None
         for i, w in ln:
             h_ = i in hi
@@ -165,15 +192,16 @@ def C2(cfg):
             else: segs.append((' '.join(cur), curhi)); cur = [w]
             curhi = h_
         segs.append((' '.join(cur), curhi))
-        x = 70 + int(r.integers(-6, 14))
+        x = F['qx'] + int(r.integers(-6, 14))
         for txt, h_ in segs:
             s_, pad = strip(txt, f.size, fg=INK, bg=YELLOW if h_ else PAPER, rot=float(r.uniform(-1.6, 1.6)), seed=li * 7 + len(txt), wd=75)
             c.role = ('line', li); c.alpha_composite(s_, (x - 10, y - 8))
             x += s_.width - 26
         y += lh
-    n, _ = strip(cfg['author'], 44, fg=WHITE, bg=RED, rot=-3, seed=9); c.role = 'name'; c.alpha_composite(n, (70, H - 330))
-    lg = ship(90); c.role = 'logo'; c.alpha_composite(lg, (80, H - 70 - lg.height))
+    name_logo(c, cfg, F, WHITE, RED, -3, 9)
     return c
+
+FORMATS = ['4x5', '1x1', '9x16', '16x9']
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
 def C3(cfg):
@@ -196,6 +224,7 @@ def C3(cfg):
 if __name__ == '__main__':
     path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
     out = os.path.join(base, cfg.get('out', 'card'))
-    for fn in (C1, C2, C3):
-        im = fn(cfg); im = im.flatten() if hasattr(im, 'flatten') else im
-        im.convert('RGB').save(f'{out}_{fn.__name__}_4x5.png'); print('wrote', f'{out}_{fn.__name__}_4x5.png')
+    fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else FORMATS
+    for fn in (C1, C2):
+        for fm in fmts:
+            fn(cfg, fm).flatten().convert('RGB').save(f'{out}_{fn.__name__}_{fm}.png'); print('wrote', f'{out}_{fn.__name__}_{fm}.png')
