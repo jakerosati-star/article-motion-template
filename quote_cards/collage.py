@@ -10,7 +10,7 @@ import quote_card as Q
 from quote_card import font, text_img, text_len, tokens, wrap, fit, RED, WHITE, BLACK
 
 W, H = 1080, 1350
-PAPER = (246, 243, 236); INK = (16, 16, 16)
+PAPER = (246, 243, 236); INK = (16, 16, 16); YELLOW = (0xFF, 0xBA, 0x2E)   # emphasis colour
 rng = np.random.default_rng(7)
 
 def texture(w, h, dark=1.0, kind='bg-darkred'):
@@ -55,9 +55,11 @@ def shadow(im, blur=10, off=(6, 10), alpha=0.45):
 def strip(txt, size, fg=INK, bg=PAPER, rot=0.0, seed=0, wt=800, wd=75, padx=None):
     """a line of type on a torn paper strip, slightly rotated, with a shadow"""
     f = font(wt, wd, size); t = text_img(txt, f, fg)
-    padx = padx or round(size * 0.35); h = round(size * 1.12)
+    padx = padx or round(size * 0.35)
+    bb = t.getchannel('A').getbbox()                       # the ink, so the type sits optically centred on the strip
+    ink = bb[3] - bb[1]; h = round(ink + size * 0.62)
     p, pad = paper(t.width + 2 * padx, h, bg, rough=max(3, size // 14), seed=seed)
-    p.alpha_composite(t, (pad + padx, pad + round(size * 0.04)))
+    p.alpha_composite(t, (pad + padx, pad + (h - ink) // 2 - bb[1]))
     p = p.rotate(rot, resample=Image.BICUBIC, expand=True)
     return shadow(p, blur=6, off=(3, 6), alpha=0.5)
 
@@ -101,7 +103,7 @@ def C1(cfg):
     c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
     words, hi, f, ls, lh = quote_lines(cfg, W - 150, 560, 84)
     c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
-    Q.draw_lines(c, ls, f, 75, 190, lh, WHITE, hi, BLACK)
+    Q.draw_lines(c, ls, f, 75, 190, lh, WHITE, hi, YELLOW)
     n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.alpha_composite(n, (60, H - 300))
     lg = ship(96); c.alpha_composite(lg, (75, H - 75 - lg.height))
     return c
@@ -124,7 +126,7 @@ def C2(cfg):
         segs.append((' '.join(cur), curhi))
         x = 70 + int(r.integers(-6, 14))
         for txt, h_ in segs:
-            s_, pad = strip(txt, f.size, fg=WHITE if h_ else INK, bg=RED if h_ else PAPER, rot=float(r.uniform(-1.6, 1.6)), seed=li * 7 + len(txt), wd=75)
+            s_, pad = strip(txt, f.size, fg=INK, bg=YELLOW if h_ else PAPER, rot=float(r.uniform(-1.6, 1.6)), seed=li * 7 + len(txt), wd=75)
             c.alpha_composite(s_, (x - 10, y - 8))
             x += s_.width - 26
         y += lh
