@@ -90,7 +90,10 @@ def headshot_path(cfg):
     return hs if os.path.exists(hs) else os.path.join(ROOT, 'headshots', hs + '.jpg')
 
 BG_HUES = {'red': RED, 'deep': (150, 0, 28)}
-TEXTURES = {'poster': os.path.join(HERE, 'textures', 'red-poster-wall.jpg')}
+BGDIR = os.path.join(ROOT, 'BACKGROUNDS')
+TEXTURES = {'poster': os.path.join(HERE, 'textures', 'red-poster-wall.jpg'),          # = the brand dark-red background
+            'bg-red': os.path.join(BGDIR, 'BULWARK-BACKGROUND-RED.jpg'), 'bg-darkred': os.path.join(BGDIR, 'BULWARK-BACKGROUND-DARK-RED.jpg'),
+            'bg-black': os.path.join(BGDIR, 'BULWARK-BACKGROUND-BLACK.jpg'), 'bg-grey': os.path.join(BGDIR, 'BULWARK-BACKGROUND-GREY.jpg')}
 
 def backdrop_fill(kind, w, h):
     """the photo segment's background: a flat colour, or a texture cropped (cover) to w x h"""

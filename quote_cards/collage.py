@@ -13,8 +13,8 @@ W, H = 1080, 1350
 PAPER = (246, 243, 236); INK = (16, 16, 16)
 rng = np.random.default_rng(7)
 
-def texture(w, h, dark=1.0):
-    t = Q.backdrop_fill('poster', w, h)
+def texture(w, h, dark=1.0, kind='bg-darkred'):
+    t = Q.backdrop_fill(kind, w, h)
     if dark < 1: t = Image.fromarray((np.asarray(t).astype(np.float32) * dark).astype(np.uint8))
     return t.convert('RGBA')
 
@@ -91,7 +91,7 @@ def load_cut(cfg, scale):
 
 # ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
 def C1(cfg):
-    c = red_texture(W, H)
+    c = texture(W, H, kind='bg-red')                  # brand red background
     st, b = sticker(load_cut(cfg, 0.62), border=16, seed=1)
     c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
     words, hi, f, ls, lh = quote_lines(cfg, W - 150, 560, 84)
@@ -103,7 +103,7 @@ def C1(cfg):
 
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
 def C2(cfg):
-    c = texture(W, H, dark=0.45)
+    c = texture(W, H, kind='bg-black')                # brand black background
     st, b = sticker(load_cut(cfg, 0.58), border=16, seed=2)
     c.alpha_composite(st, (W - st.width + 90, H - st.height + 80))
     words, hi, f, ls, lh = quote_lines(cfg, W - 190, 700, 66, wt=800, lhk=1.38)
@@ -133,6 +133,7 @@ def C3(cfg):
     SP = 600
     # red quote panel with a torn top edge
     p, pad = paper(W + 80, H - SP + 60, RED, rough=9, seed=4, grain=False)
+    red = texture(p.width, p.height, kind='bg-red'); red.putalpha(p.getchannel('A')); p = red      # brand red, torn
     sh, b = shadow(p, blur=12, off=(0, -8), alpha=0.5)
     st, sb = sticker(load_cut(cfg, 0.58), border=16, seed=5)
     c.alpha_composite(st, ((W - st.width) // 2 + 40, SP - st.height + 300))     # her shoulders tuck under the tear
