@@ -85,10 +85,38 @@ def sticker(cut, border=24, seed=0, facet=None):
     out = Image.new('RGBA', paper_.size, (0, 0, 0, 0)); out.alpha_composite(paper_); out.alpha_composite(cut, (pad, pad))
     return shadow(out, blur=10, off=(6, 10), alpha=0.4)
 
+def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0):
+    """draw the quote; each run of emphasised words sits on a torn white paper patch, with extra space opened up on
+    either side of the run so the patch never covers the neighbouring words"""
+    sp = text_len(' ', f); gap = round(f.size * 0.26); padx = round(f.size * 0.16); pady = round(f.size * 0.15)
+    r = np.random.default_rng(seed)
+    for li, ln in enumerate(ls):
+        pos, cx, prev = [], x, False
+        for k, (i, w) in enumerate(ln):
+            h_ = i in hi
+            if k and h_ != prev: cx += gap                      # open up space at the edges of the run
+            if k == 0 and h_: cx += padx                        # a run starting the line: keep the patch inside the margin
+            pos.append((cx, i, w, h_)); cx += text_len(w, f) + sp; prev = h_
+        runs = [p for p in pos if p[3]]
+        if runs:
+            x0 = runs[0][0]; x1 = runs[-1][0] + text_len(runs[-1][2], f)
+            txt = ' '.join(p[2] for p in runs); bb = text_img(txt, f, BLACK).getchannel('A').getbbox()
+            p, _ = paper(round(x1 - x0) + 2 * padx, (bb[3] - bb[1]) + 2 * pady, PAPER, rough=max(3, f.size // 16), seed=seed + li)
+            p = p.rotate(float(r.uniform(-1.5, 1.5)), resample=Image.BICUBIC, expand=True)
+            p, _ = shadow(p, blur=6, off=(3, 6), alpha=0.45)
+            cxp = (x0 + x1) / 2; cyp = y + li * lh + (bb[1] + bb[3]) / 2
+            c.alpha_composite(p, (round(cxp - p.width / 2), round(cyp - p.height / 2)))
+        for cx, i, w, h_ in pos:
+            c.alpha_composite(text_img(w, f, hicol if h_ else col), (round(cx), round(y + li * lh)))
+
 def ship(h, name='Ship Icon Logo, White TRANSPARENT.png'): return Q.logo(name, h)
 
 def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
+    """fit the quote; then avoid a lone word on the last line by easing the size down a little (up to 12%)"""
     words, hi = tokens(cfg['quote'], cfg.get('highlight')); f, ls = fit(words, wt, 75, width, max_h, start, lhk)
+    s0 = f.size
+    while len(ls) > 1 and len(ls[-1]) == 1 and f.size > s0 * 0.88:
+        f = font(wt, 75, f.size - 1); ls = wrap(words, f, width)
     return words, hi, f, ls, round(f.size * lhk)
 
 def load_cut(cfg, scale):
@@ -101,9 +129,9 @@ def C1(cfg):
     c = texture(W, H, kind='bg-red')                  # brand red background
     st, b = sticker(load_cut(cfg, 0.62), border=26, seed=1)
     c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 150, 560, 84)
+    words, hi, f, ls, lh = quote_lines(cfg, W - 150 - 30, 560, 84)    # leave room for the space around the patch
     c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
-    Q.draw_lines(c, ls, f, 75, 190, lh, WHITE, hi, YELLOW)
+    lines_with_patches(c, ls, f, 75, 190, lh, hi, WHITE, BLACK, seed=11)
     n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.alpha_composite(n, (60, H - 300))
     lg = ship(96); c.alpha_composite(lg, (75, H - 75 - lg.height))
     return c
