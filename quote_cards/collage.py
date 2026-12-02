@@ -146,16 +146,16 @@ def scene(kind, size):
 # qs = starting type size; qm = (quote-mark size, x, y); name = (x, y, type size); logo = (x, bottom, height).
 # 9:16 keeps the quote, name, logo and her face out of the platform overlays (top 250, bottom 420, right 140).
 C1_FMT = {
-    '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=470, qs=84, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 70)),
-    '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=380, qs=78, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
-    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=540, qs=90, qm=(240, 56, 250), name=(56, 1290, 44), logo=(64, 1480, 72)),
-    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=520, qs=80, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
+    '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=520, qs=92, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 70)),
+    '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=440, qs=88, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
+    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=600, qs=98, qm=(240, 56, 250), name=(56, 1290, 44), logo=(64, 1480, 72)),
+    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=570, qs=88, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
 }
 C2_FMT = {
-    '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=560, qs=66, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(75, 1275, 70)),
-    '1x1':  dict(size=(1080, 1080), st=0.48, off=(70, 110),  qx=64, qtop=190, qw=840, qh=420, qs=60, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
-    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=990, extend=300, qx=64, qtop=420, qw=800, qh=560, qs=72, qm=(240, 56, 250), name=(60, 1290, 42), logo=(64, 1480, 72)),
-    '16x9': dict(size=(1920, 1080), st=0.92, off=(120, 150), qx=80, qtop=230, qw=860, qh=560, qs=62, qm=(240, 70, 10),  name=(80, 830, 42),  logo=(90, 1010, 66)),
+    '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=575, qs=72, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(75, 1275, 70)),
+    '1x1':  dict(size=(1080, 1080), st=0.48, off=(70, 110),  qx=64, qtop=190, qw=840, qh=480, qs=68, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
+    '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=990, extend=300, qx=64, qtop=420, qw=800, qh=580, qs=78, qm=(240, 56, 250), name=(60, 1290, 42), logo=(64, 1480, 72)),
+    '16x9': dict(size=(1920, 1080), st=0.92, off=(120, 150), qx=80, qtop=230, qw=860, qh=560, qs=68, qm=(240, 70, 10),  name=(80, 830, 42),  logo=(90, 1010, 66)),
 }
 
 def place_sticker(c, cfg, F, seed):

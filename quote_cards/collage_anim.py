@@ -1,4 +1,5 @@
-"""Animated collage quote cards (C1, C2): a 10s loop. Everything is 'slapped on' like paper: each piece drops in
+"""Animated collage quote cards (C1, C2): a 10s loop. Frame 0 already shows the author sticker, the quote mark and the
+first line of the quote (with its emphasis); everything else builds on from 0.1s and fades back out at the end. Everything is 'slapped on' like paper: each piece drops in
 slightly large and twisted, lands with a small overshoot, and casts its shadow as it lands.
   0.10-0.55  the author sticker slaps on (bottom-right), then sways gently for the rest of the loop
   0.30       the quote mark (C1)
@@ -34,7 +35,7 @@ class CollageCard:
     def __init__(self, scene, kind):
         self.sway = 1.2; self.kind = kind; self.R = merge_roles(scene); self.W, self.H = scene.size
         self.lines = sorted({r[1] for r in self.R if isinstance(r, tuple)})
-        self.t_line = lambda n: 0.45 + 0.16 * n
+        self.t_line = lambda n: -1.0 if n == 0 else 0.10 + 0.16 * (n - 1)    # line 0 is on screen from frame 0
         last = self.t_line(max(self.lines)) if self.lines else 0.5
         self.patch_lines = sorted(r[1] for r in self.R if isinstance(r, tuple) and r[0] == 'patch')
         self.t_pat = lambda n: self.t_line(n) + 0.14            # each patch lands right as its own line arrives
@@ -46,27 +47,27 @@ class CollageCard:
         R = self.R; c = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 255))
         out = 1 - eoc(ramp(t, OUT0, OUTD))
         c.alpha_composite(*R['bg'])
-        if 'sticker' in R:                                          # slaps on, then a slow sway
+        if 'sticker' in R:                                          # on screen from frame 0, swaying gently (2 cycles a loop)
             im, xy = R['sticker']
-            u = ramp(t, 0.10, 0.45)
+            u = 1.0
             if u > 0:
-                sway = self.sway * math.sin(TAU * (t - 0.55) / 5.0) * clamp((t - 0.55) / 1.0)
-                e = anim.eob(u, 1.6); s = 1 + 0.12 * (1 - e); rot = -7 * (1 - e) + sway
+                sway = self.sway * math.sin(TAU * t / (P / 2))
+                e = 1.0; s = 1.0; rot = sway
                 w, h = im.size
                 r = im.resize((round(w * s), round(h * s)), Image.BICUBIC).rotate(rot, resample=Image.BICUBIC, expand=True)
-                c.alpha_composite(with_alpha(r, min(1, u * 4) * out), (round(xy[0] + w / 2 - r.width / 2), round(xy[1] + h / 2 - r.height / 2)))
-        if 'qmark' in R: slap(c, *R['qmark'], t, 0.30, twist=-8, big=0.4, out=out)
+                c.alpha_composite(r, (round(xy[0] + w / 2 - r.width / 2), round(xy[1] + h / 2 - r.height / 2)))
+        if 'qmark' in R: c.alpha_composite(*R['qmark'])            # on screen from frame 0
         for n in self.lines:
-            t0 = self.t_line(n)
+            t0 = self.t_line(n); o_ = 1.0 if n == 0 else out
             if self.kind == 'C2':                                   # each torn strip slaps on
-                slap(c, *R[('line', n)], t, t0, d=0.30, twist=self.twist[n], big=0.12, out=out)
+                slap(c, *R[('line', n)], t, t0, d=0.30, twist=self.twist[n], big=0.12, out=o_)
                 continue
             u = eoc(ramp(t, t0, 0.42))                              # C1: lines rise in
             if u <= 0: continue
-            dy = round(26 * (1 - u)); al = u * out
+            dy = round(26 * (1 - u)); al = u * o_
             if ('patch', n) in R:
                 k = self.patch_lines.index(n)
-                slap(c, *R[('patch', n)], t, self.t_pat(n), d=0.28, twist=5 * (-1) ** k, big=0.2, out=out)
+                slap(c, *R[('patch', n)], t, self.t_pat(n), d=0.28, twist=5 * (-1) ** k, big=0.2, out=o_)
             for kind in ('line',):
                 if (kind, n) in R:
                     im, xy = R[(kind, n)]; c.alpha_composite(with_alpha(im, al), (xy[0], xy[1] + dy))
