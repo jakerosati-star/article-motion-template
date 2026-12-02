@@ -118,7 +118,9 @@ def ship(h, name='Ship Icon Logo, White TRANSPARENT.png'): return Q.logo(name, h
 
 def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
     """fit the quote; then avoid a lone word on the last line by easing the size down a little (up to 12%)"""
-    words, hi = tokens(cfg['quote'], cfg.get('highlight')); f, ls = fit(words, wt, 75, width, max_h, start, lhk)
+    words, hi = tokens(cfg['quote'], cfg.get('highlight'))
+    words = words[:-1] + [words[-1] + '\u201d']          # closing quote mark hangs on the last word
+    f, ls = fit(words, wt, 75, width, max_h, start, lhk)
     s0 = f.size
     while len(ls) > 1 and len(ls[-1]) == 1 and f.size > s0 * 0.88:
         f = font(wt, 75, f.size - 1); ls = wrap(words, f, width)
@@ -138,10 +140,10 @@ def scene(kind):
 def C1(cfg):
     c = scene('bg-red')                                # brand red background
     st, b = sticker(load_cut(cfg, 0.62), border=26, seed=1)
-    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 150 - 30, 600, 84, lhk=1.22)   # leave room for the space around the patch
-    c.role = 'qmark'; c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
-    lines_with_patches(c, ls, f, 75, 190, lh, hi, WHITE, BLACK, seed=11)
+    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 70, H - st.height + 150))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 150 - 30, 470, 84, lhk=1.22)   # leave room for the space around the patch
+    c.role = 'qmark'; c.alpha_composite(Q.qmark(280, BLACK), (56, 20))
+    lines_with_patches(c, ls, f, 75, 240, lh, hi, WHITE, BLACK, seed=11)
     n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.role = 'name'; c.alpha_composite(n, (60, H - 300))
     lg = ship(96); c.role = 'logo'; c.alpha_composite(lg, (75, H - 75 - lg.height))
     return c
@@ -150,9 +152,10 @@ def C1(cfg):
 def C2(cfg):
     c = scene('bg-black')                              # brand black background
     st, b = sticker(load_cut(cfg, 0.58), border=26, seed=2)
-    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 90, H - st.height + 80))
-    words, hi, f, ls, lh = quote_lines(cfg, W - 190, 760, 66, wt=800, lhk=1.5)
-    y = 90; r = np.random.default_rng(5)
+    c.role = 'sticker'; c.alpha_composite(st, (W - st.width + 90, H - st.height + 150))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 250, 560, 66, wt=800, lhk=1.5)
+    c.role = 'qmark'; c.alpha_composite(Q.qmark(280, PAPER), (56, 20))
+    y = 250; r = np.random.default_rng(5)
     for li, ln in enumerate(ls):
         # a strip per line; highlighted words go on their own red strip, tucked into the line
         segs, cur, curhi = [], [], None
