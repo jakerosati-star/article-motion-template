@@ -16,13 +16,16 @@ def poly(pts, S=4):
 
 # the padlock body (traced). It swings about the top of the body, where the shackle enters it, so the shackle itself
 # (in front of the bolt, hard to cut cleanly) stays put and only thin slivers at the body's sides are ever uncovered
-LOCK = poly([(300, 713), (560, 758), (517, 988), (251, 964)])
+LOCK = cv2.GaussianBlur(poly([(300, 713), (560, 758), (517, 988), (251, 964)]), (0, 0), 1.1)   # soft edge: no stair-step shimmer
 PIV = (420.0, 735.0)
 hole = cv2.dilate((LOCK > 0.01).astype(np.uint8), np.ones((21, 21), np.uint8))
 plate = cv2.inpaint(art.astype(np.uint8), hole * 255, 12, cv2.INPAINT_TELEA).astype(np.float32)
 fe = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)[..., None]
 plate = art * (1 - fe) + plate * fe
 LOCKC = art * LOCK[..., None]
+REST = plate * (1 - LOCK[..., None]) + LOCKC              # layers at rest (same warp path as frame)
+_M0 = cv2.getRotationMatrix2D(PIV, 0.0, 1.0)
+REST = plate * (1 - cv2.warpAffine(LOCK, _M0, (W, H), flags=cv2.INTER_LINEAR)[..., None]) + cv2.warpAffine(LOCKC, _M0, (W, H), flags=cv2.INTER_LINEAR)
 # the key's shape: shaft + round bow, minus the hole in the bow and Trump's hand (skin), kept to silver pixels
 _k = np.zeros((H, W), np.uint8)
 cv2.rectangle(_k, (1170, 365), (1352, 412), 1, -1); cv2.circle(_k, (1424, 386), 60, 1, -1); cv2.circle(_k, (1459, 383), 16, 0, -1)
@@ -43,7 +46,9 @@ def swing(t):                                    # degrees; damped pendulum kick
     a = 0.0
     for t0, k in SLAMS:
         u = t - t0
-        if u >= 0: a += 7.5 * k * math.exp(-u / 1.8) * math.sin(TAU * u / 1.1)
+        if u >= 0:                                 # fades to exactly still by 3.6s, so the lock rests (no sub-pixel jitter)
+            env = 1 - min(1.0, max(0.0, (u - 2.2) / 1.4)) ** 2 * (3 - 2 * min(1.0, max(0.0, (u - 2.2) / 1.4)))
+            if u < 3.6: a += 7.5 * k * math.exp(-u / 1.8) * math.sin(TAU * u / 1.1) * env
     return a
 def glint(t):
     g = np.zeros((H, W), np.float32)
@@ -56,12 +61,12 @@ def glint(t):
 
 def frame(t):
     a = swing(t)
-    if abs(a) > 0.02:
-        M = cv2.getRotationMatrix2D(PIV, a, 1.0)
-        la = cv2.warpAffine(LOCK, M, (W, H))[..., None]; lc = cv2.warpAffine(LOCKC, M, (W, H), flags=cv2.INTER_CUBIC)
-        f = plate * (1 - la) + lc
-    else:
-        f = art.copy()
+    # always composited the same way (the lock over a plate with no lock in it), even at rest: switching between the
+    # untouched art and the composite as the swing passed zero was the flicker; a difference trick left a ghost outline
+    M = cv2.getRotationMatrix2D(PIV, a, 1.0)
+    la = cv2.warpAffine(LOCK, M, (W, H), flags=cv2.INTER_LINEAR)[..., None]
+    lc = cv2.warpAffine(LOCKC, M, (W, H), flags=cv2.INTER_LINEAR)
+    f = plate * (1 - la) + lc
     g = glint(t)
     if g.max() > 0:                                               # a hard white flash of light along the key
         f = f + (255 - f) * np.clip(g, 0, 1)[..., None]
