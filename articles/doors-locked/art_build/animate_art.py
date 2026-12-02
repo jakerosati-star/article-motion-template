@@ -1,5 +1,4 @@
-"""Doors That Locked Behind Us art: the lock slams shut. At 0.10s (and again, lighter, at 5.0s) the whole latch jolts
-(a short damped shake), the padlock swings on the bolt from the impact and settles, and a glint runs along Trump's key.
+"""Doors That Locked Behind Us art: at 0.10s (and again, lighter, at 5.0s) the padlock swings hard on the bolt and settles, and a glint runs along Trump's key.
 Slow push-in. The padlock body (traced) rotates about the top of its shackle, where it hangs on the bolt; the slivers
 it uncovers come from a plate inpainted from a wide margin. Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess
@@ -44,7 +43,7 @@ def swing(t):                                    # degrees; damped pendulum kick
     a = 0.0
     for t0, k in SLAMS:
         u = t - t0
-        if u >= 0: a += 2.6 * k * math.exp(-u / 1.1) * math.sin(TAU * u / 0.95)
+        if u >= 0: a += 7.5 * k * math.exp(-u / 1.8) * math.sin(TAU * u / 1.1)
     return a
 def glint(t):
     g = np.zeros((H, W), np.float32)
@@ -68,7 +67,7 @@ def frame(t):
         f = f + (255 - f) * np.clip(g, 0, 1)[..., None]
         bloom = cv2.GaussianBlur(g, (0, 0), 9)
         f = 255 - (255 - f) * (1 - (0.5 * bloom)[..., None] * np.array([1, 0.97, 0.88], np.float32))
-    dx, dy = shake(t)
+    dx, dy = 0.0, 0.0                                            # no slam shake: the swing carries it
     e = 0.5 - 0.5 * math.cos(TAU * t / P); z = 1.015 + 0.04 * e
     cx, cy = 900, 560
     Mz = np.float32([[z, 0, (1 - z) * cx + dx], [0, z, (1 - z) * cy + dy]])
