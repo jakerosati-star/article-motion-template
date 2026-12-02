@@ -1,0 +1,151 @@
+"""Collage-style pull-quote explorations, borrowing from the Bulwark podcast art: the host as a cut-out 'sticker'
+with a thick white border and a soft shadow, copy on torn white paper strips, gritty poster-wall textures, the white
+ship icon in the corner. Static 4:5 frames for review.
+Usage: python3 collage.py <card.json>   -> <out>_C1.png, _C2.png, _C3.png next to the json"""
+import os, sys, json, math
+import numpy as np, cv2
+from PIL import Image, ImageDraw, ImageFilter
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import quote_card as Q
+from quote_card import font, text_img, text_len, tokens, wrap, fit, RED, WHITE, BLACK
+
+W, H = 1080, 1350
+PAPER = (246, 243, 236); INK = (16, 16, 16)
+rng = np.random.default_rng(7)
+
+def texture(w, h, dark=1.0):
+    t = Q.backdrop_fill('poster', w, h)
+    if dark < 1: t = Image.fromarray((np.asarray(t).astype(np.float32) * dark).astype(np.uint8))
+    return t.convert('RGBA')
+
+def red_texture(w, h):
+    """the bright Bulwark red with the poster wall showing through faintly (so black and white type both read)"""
+    t = np.asarray(Q.backdrop_fill('poster', w, h).convert('L')).astype(np.float32)
+    n = (t - t.mean()) / (t.std() + 1e-6)
+    a = np.float32(RED)[None, None, :] * np.clip(1 + 0.09 * n, 0.7, 1.15)[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA')
+
+def torn_mask(w, h, rough=5, step=6, seed=0):
+    """a rectangle whose edges are torn: jittered points every few px, plus a little low-frequency wobble"""
+    r = np.random.default_rng(seed); S = 4; pts = []
+    def jit(n): return r.normal(0, rough * 0.5, n) + np.convolve(r.normal(0, rough, n + 8), np.ones(9) / 9, 'valid')
+    xs = np.arange(0, w + 1, step); ys = np.arange(0, h + 1, step)
+    top = [(x, j) for x, j in zip(xs, jit(len(xs)))]; bot = [(x, h + j) for x, j in zip(xs[::-1], jit(len(xs)))]
+    rgt = [(w + j, y) for y, j in zip(ys, jit(len(ys)))]; lft = [(j, y) for y, j in zip(ys[::-1], jit(len(ys)))]
+    pts = top + rgt + bot + lft
+    pad = rough * 3
+    m = Image.new('L', ((w + 2 * pad) * S, (h + 2 * pad) * S), 0)
+    ImageDraw.Draw(m).polygon([((x + pad) * S, (y + pad) * S) for x, y in pts], fill=255)
+    return m.resize((w + 2 * pad, h + 2 * pad), Image.LANCZOS), pad
+
+def paper(w, h, col=PAPER, rough=5, seed=0, grain=True):
+    m, pad = torn_mask(w, h, rough, seed=seed)
+    a = np.zeros((m.height, m.width, 3), np.float32) + np.float32(col)
+    if grain: a += np.random.default_rng(seed).normal(0, 3, (m.height, m.width, 1))
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA'); im.putalpha(m)
+    return im, pad
+
+def shadow(im, blur=10, off=(6, 10), alpha=0.45):
+    a = im.getchannel('A').filter(ImageFilter.GaussianBlur(blur)).point(lambda v: int(v * alpha))
+    s = Image.new('RGBA', im.size, (0, 0, 0, 0)); s.putalpha(a)
+    out = Image.new('RGBA', (im.width + abs(off[0]) + 2 * blur, im.height + abs(off[1]) + 2 * blur), (0, 0, 0, 0))
+    out.alpha_composite(s, (blur + off[0], blur + off[1])); out.alpha_composite(im, (blur, blur))
+    return out, blur
+
+def strip(txt, size, fg=INK, bg=PAPER, rot=0.0, seed=0, wt=800, wd=75, padx=None):
+    """a line of type on a torn paper strip, slightly rotated, with a shadow"""
+    f = font(wt, wd, size); t = text_img(txt, f, fg)
+    padx = padx or round(size * 0.35); h = round(size * 1.12)
+    p, pad = paper(t.width + 2 * padx, h, bg, rough=max(3, size // 14), seed=seed)
+    p.alpha_composite(t, (pad + padx, pad + round(size * 0.04)))
+    p = p.rotate(rot, resample=Image.BICUBIC, expand=True)
+    return shadow(p, blur=6, off=(3, 6), alpha=0.5)
+
+def sticker(cut, border=18, seed=0):
+    """cut-out with a thick, slightly irregular white border and a drop shadow (the podcast-art treatment)"""
+    a = np.asarray(cut.getchannel('A')).astype(np.float32) / 255
+    pad = border * 3
+    A = np.pad(a, pad)
+    core = (A > 0.45).astype(np.uint8)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * border + 1, 2 * border + 1))
+    ring = cv2.dilate(core, k).astype(np.float32)
+    # rough the outer edge a touch, like hand-cut paper
+    n = cv2.GaussianBlur(np.random.default_rng(seed).normal(0, 1, ring.shape).astype(np.float32), (0, 0), 3) * 0.9
+    ring = cv2.GaussianBlur(ring, (0, 0), 2.2) + n * 0.25
+    ring = np.clip((ring - 0.5) * 6 + 0.5, 0, 1)
+    out = Image.new('RGBA', (A.shape[1], A.shape[0]), (0, 0, 0, 0))
+    wl = Image.new('RGBA', out.size, PAPER + (255,)); wl.putalpha(Image.fromarray((ring * 255).astype(np.uint8)))
+    out.alpha_composite(wl); out.alpha_composite(cut, (pad, pad))
+    return shadow(out, blur=14, off=(8, 14), alpha=0.55)
+
+def ship(h, name='Ship Icon Logo, White TRANSPARENT.png'): return Q.logo(name, h)
+
+def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
+    words, hi = tokens(cfg['quote'], cfg.get('highlight')); f, ls = fit(words, wt, 75, width, max_h, start, lhk)
+    return words, hi, f, ls, round(f.size * lhk)
+
+def load_cut(cfg, scale):
+    c = Image.open(os.path.join(HERE, 'cutouts', cfg['headshot'] + '.png')).convert('RGBA')
+    c = c.crop(c.getbbox())
+    return c.resize((round(c.width * scale), round(c.height * scale)), Image.LANCZOS)
+
+# ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
+def C1(cfg):
+    c = red_texture(W, H)
+    st, b = sticker(load_cut(cfg, 0.62), border=16, seed=1)
+    c.alpha_composite(st, (W - st.width + 70, H - st.height + 90))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 150, 560, 84)
+    c.alpha_composite(Q.qmark(150, BLACK), (66, 50))
+    Q.draw_lines(c, ls, f, 75, 190, lh, WHITE, hi, BLACK)
+    n, _ = strip(cfg['author'], 46, rot=4, seed=3); c.alpha_composite(n, (60, H - 300))
+    lg = ship(96); c.alpha_composite(lg, (75, H - 75 - lg.height))
+    return c
+
+# ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
+def C2(cfg):
+    c = texture(W, H, dark=0.45)
+    st, b = sticker(load_cut(cfg, 0.58), border=16, seed=2)
+    c.alpha_composite(st, (W - st.width + 90, H - st.height + 80))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 190, 700, 66, wt=800, lhk=1.38)
+    y = 90; r = np.random.default_rng(5)
+    for li, ln in enumerate(ls):
+        # a strip per line; highlighted words go on their own red strip, tucked into the line
+        segs, cur, curhi = [], [], None
+        for i, w in ln:
+            h_ = i in hi
+            if curhi is None or h_ == curhi: cur.append(w)
+            else: segs.append((' '.join(cur), curhi)); cur = [w]
+            curhi = h_
+        segs.append((' '.join(cur), curhi))
+        x = 70 + int(r.integers(-6, 14))
+        for txt, h_ in segs:
+            s_, pad = strip(txt, f.size, fg=WHITE if h_ else INK, bg=RED if h_ else PAPER, rot=float(r.uniform(-1.6, 1.6)), seed=li * 7 + len(txt), wd=75)
+            c.alpha_composite(s_, (x - 10, y - 8))
+            x += s_.width - 26
+        y += lh
+    n, _ = strip(cfg['author'], 44, fg=WHITE, bg=RED, rot=-3, seed=9); c.alpha_composite(n, (70, H - 330))
+    lg = ship(90); c.alpha_composite(lg, (80, H - 70 - lg.height))
+    return c
+
+# ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
+def C3(cfg):
+    c = texture(W, H)                       # the dark poster wall up top; the tear reveals the bright red panel
+    SP = 600
+    # red quote panel with a torn top edge
+    p, pad = paper(W + 80, H - SP + 60, RED, rough=9, seed=4, grain=False)
+    sh, b = shadow(p, blur=12, off=(0, -8), alpha=0.5)
+    st, sb = sticker(load_cut(cfg, 0.58), border=16, seed=5)
+    c.alpha_composite(st, ((W - st.width) // 2 + 40, SP - st.height + 300))     # her shoulders tuck under the tear
+    c.alpha_composite(sh, (-40 - pad - b, SP - pad - b))
+    n, _ = strip(cfg['author'], 40, rot=-3, seed=6); c.alpha_composite(n, (50, SP - 40))
+    lg = ship(84); c.alpha_composite(lg, (W - 75 - lg.width, H - 70 - lg.height))
+    c.alpha_composite(Q.qmark(150, BLACK), (66, SP + 60))
+    words, hi, f, ls, lh = quote_lines(cfg, W - 150, H - 90 - (SP + 190) - 70, 84)
+    Q.draw_lines(c, ls, f, 75, SP + 190, lh, WHITE, hi, BLACK)
+    return c
+
+if __name__ == '__main__':
+    path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
+    out = os.path.join(base, cfg.get('out', 'card'))
+    for fn in (C1, C2, C3):
+        fn(cfg).convert('RGB').save(f'{out}_{fn.__name__}_4x5.png'); print('wrote', f'{out}_{fn.__name__}_4x5.png')
