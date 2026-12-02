@@ -3,7 +3,7 @@ slightly large and twisted, lands with a small overshoot, and casts its shadow a
   0.10-0.55  the author sticker slaps on (bottom-right), then sways gently for the rest of the loop
   0.30       the quote mark (C1)
   0.45-      the quote, line by line ~0.16s apart (C1: lines rise in; C2: each torn strip slaps on)
-  then       C1: the torn paper patches slap on behind the key phrase and the words turn black
+  in step    C1: as each line with the key phrase arrives, its torn paper patch slaps on and the words turn black
   after      the name strip slaps on, then the ship logo pops
   9.30-9.85  everything but the background fades out, so the loop restarts cleanly
 Usage: python3 collage_anim.py <card.json> [--layouts C1,C2] [--still t1,t2]"""
@@ -37,8 +37,8 @@ class CollageCard:
         self.t_line = lambda n: 0.45 + 0.16 * n
         last = self.t_line(max(self.lines)) if self.lines else 0.5
         self.patch_lines = sorted(r[1] for r in self.R if isinstance(r, tuple) and r[0] == 'patch')
-        self.t_patch = last + 0.25
-        self.t_name = (self.t_patch + 0.15 * len(self.patch_lines) + 0.15) if self.patch_lines else last + 0.3
+        self.t_pat = lambda n: self.t_line(n) + 0.14            # each patch lands right as its own line arrives
+        self.t_name = last + 0.35
         self.t_logo = self.t_name + 0.2
         rr = np.random.default_rng(3); self.twist = {n: float(rr.uniform(-6, 6)) for n in self.lines}
 
@@ -66,13 +66,12 @@ class CollageCard:
             dy = round(26 * (1 - u)); al = u * out
             if ('patch', n) in R:
                 k = self.patch_lines.index(n)
-                slap(c, *R[('patch', n)], t, self.t_patch + 0.15 * k, d=0.28, twist=5 * (-1) ** k, big=0.2, out=out)
+                slap(c, *R[('patch', n)], t, self.t_pat(n), d=0.28, twist=5 * (-1) ** k, big=0.2, out=out)
             for kind in ('line',):
                 if (kind, n) in R:
                     im, xy = R[(kind, n)]; c.alpha_composite(with_alpha(im, al), (xy[0], xy[1] + dy))
             if ('hi', n) in R:                                      # white until its paper lands, then black
-                k = self.patch_lines.index(n) if n in self.patch_lines else 0
-                sw = ramp(t, self.t_patch + 0.15 * k + 0.12, 0.12)
+                sw = ramp(t, self.t_pat(n) + 0.12, 0.12)
                 im, xy = R[('hiplain', n)]; c.alpha_composite(with_alpha(im, al * (1 - sw)), (xy[0], xy[1] + dy))
                 im, xy = R[('hi', n)]; c.alpha_composite(with_alpha(im, al * sw), (xy[0], xy[1] + dy))
         if 'name' in R: slap(c, *R['name'], t, self.t_name, d=0.30, twist=-6, big=0.18, out=out)
