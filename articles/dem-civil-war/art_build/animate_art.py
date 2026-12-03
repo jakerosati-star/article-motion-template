@@ -1,78 +1,104 @@
-"""Democratic Party's civil war art: a victory celebration. Gold, red and white confetti is already falling on the first
-frame and keeps raining down behind the donkey and trophy (they are masked out of it: the background is the only blue);
-a gleam sweeps across the gold trophy and sparkle stars pop around it at 0.2s and 5.2s. Slow push-in. Seamless 10s loop
-(every confetti piece falls a whole number of times per loop). Run from art_build/. Writes ../art_loop.mp4"""
+"""Democratic Party's civil war art: the donkey catches the trophy. The trophy flies in from the lower right on an arc,
+spinning, and the donkey catches it in its mouth at ~0.75s (a small settle bounce); its ears twitch on the catch and
+again twice later. Near the end the donkey tosses the trophy back up and out of frame (9.3-9.85s), so the loop
+restarts with it flying in. The trophy is cut out by colour (gold + its black base, inside its box); the blue it
+uncovers is copied from clean blue background, and the few px of muzzle behind its handle are inpainted. Ears twitch
+by a smooth rotation warp about their bases. Slow push-in. Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess
 import numpy as np, cv2
-from PIL import Image, ImageDraw
+from PIL import Image
 
 W, H = 1920, 1080; P = 10.0; FPS = 30; N = int(P * FPS); TAU = 2 * math.pi
 art = np.array(Image.open('still_1920.png').convert('RGB')).astype(np.float32)
 r, g, b = art[..., 0], art[..., 1], art[..., 2]
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-BG = cv2.GaussianBlur(((b - r > 40) & (b > 110)).astype(np.float32), (0, 0), 1.2)       # the blue background
-_gold = ((r > 140) & (r - b > 70)).astype(np.uint8)
-_box = np.zeros((H, W), np.uint8); _box[560:1045, 1230:1585] = 1
-TROPHY = cv2.morphologyEx(_gold * _box, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8)) * _box * (BG < 0.5)
-TROPHY = cv2.GaussianBlur(TROPHY.astype(np.float32), (0, 0), 1.0)
+BLUE = ((b - r > 40) & (b > 110))
 
-# ---- confetti ---------------------------------------------------------------------------------------------------
-rng = np.random.default_rng(12)
-NC = 170
-C_X = rng.uniform(-40, W + 40, NC); C_PH = rng.uniform(0, 1, NC); C_K = rng.integers(1, 4, NC)     # falls per loop
-C_SW = rng.uniform(10, 45, NC); C_SWF = rng.integers(1, 4, NC); C_SZ = rng.uniform(9, 17, NC)
-C_SPIN = rng.integers(2, 7, NC); C_ROT0 = rng.uniform(0, TAU, NC); C_TURN = rng.integers(-2, 3, NC)
-PAL = [(255, 196, 48), (240, 170, 30), (228, 0, 43), (255, 255, 255), (255, 214, 90)]
-C_COL = [PAL[i] for i in rng.integers(0, len(PAL), NC)]
-SS = 4
-def confetti(t):
-    lay = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    for i in range(NC):
-        u = (t / P * C_K[i] + C_PH[i]) % 1
-        y = -40 + u * (H + 80)
-        x = C_X[i] + C_SW[i] * math.sin(TAU * (u * C_SWF[i]) + i)
-        ang = C_ROT0[i] + TAU * C_TURN[i] * u
-        flip = math.cos(TAU * C_SPIN[i] * u + i)                  # tumbling: the piece foreshortens as it flips
-        w_, h_ = C_SZ[i] * 0.55, C_SZ[i] * 0.5 * max(0.12, abs(flip))
-        ca, sa = math.cos(ang), math.sin(ang)
-        pts = [(x + ca * px - sa * py, y + sa * px + ca * py) for px, py in ((-w_, -h_), (w_, -h_), (w_, h_), (-w_, h_))]
-        shade = 0.72 + 0.28 * abs(flip)
-        c = tuple(int(v * shade) for v in C_COL[i])
-        d.polygon(pts, fill=c + (255,))
-    return lay
+# ---- the trophy -------------------------------------------------------------------------------------------------
+box = (xx >= 1185) & (xx <= 1590) & (yy >= 565) & (yy <= 1050)
+gold = ((r > 140) & (r - b > 70)).astype(np.uint8)
+goldc = cv2.morphologyEx(gold * box.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8)).astype(bool)
+T = (box & ~BLUE & (goldc | (yy > 905))).astype(np.uint8)
+T = cv2.morphologyEx(T, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+cv2.fillPoly(T, [np.int32([(1348, 574), (1400, 574), (1400, 604), (1348, 604)])], 1)   # the dark back rim of the cup
+T = (T * (~BLUE | (cv2.dilate(T, np.ones((3, 3), np.uint8)) * 0).astype(bool))).astype(np.uint8)
+n, lab, st, _ = cv2.connectedComponentsWithStats(T, 8); T = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
+_ff = np.pad(1 - T, 1, constant_values=1).astype(np.uint8); _mk = np.zeros((H + 4, W + 4), np.uint8)
+cv2.floodFill(_ff, _mk, (0, 0), 0); T = np.maximum(T, _ff[1:-1, 1:-1] * (~BLUE).astype(np.uint8))   # the cup's dark/white reflections
+TROPHY = cv2.GaussianBlur(T.astype(np.float32), (0, 0), 0.9)
+TC = art * TROPHY[..., None]
+TCX, TCY = 1385.0, 805.0                                   # trophy centre (rotation / flight anchor)
+# the plate: blue texture copied in from a clean patch of background; the muzzle behind the handle inpainted
+hole = cv2.dilate(T, np.ones((9, 9), np.uint8)).astype(bool)
+plate = art.copy()
+src = np.roll(np.roll(art, 520, 0), 1150, 1)              # shifts clean upper-left blue (x 35-440, y 45-530) onto the box
+blue_src = np.roll(np.roll(BLUE, 520, 0), 1150, 1)
+use = hole & blue_src
+plate[use] = src[use]
+rest = (hole & ~use).astype(np.uint8)
+if rest.any():
+    plate = cv2.inpaint(np.clip(plate, 0, 255).astype(np.uint8), rest * 255, 9, cv2.INPAINT_TELEA).astype(np.float32)
+fe = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 1.5)[..., None]
+plate = art * (1 - fe) + plate * fe
 
-# ---- trophy gleam + sparkles ----------------------------------------------------------------------------------------
-def gleam(t):
-    gl = np.zeros((H, W), np.float32)
-    for t0 in (0.2, 5.2):
-        u = (t - t0) / 0.8
-        if 0 <= u < 1:
-            pos = 1180 + 470 * u
-            gl += np.exp(-(((xx - pos) + 0.55 * (yy - 760)) / 30) ** 2) * math.sin(math.pi * u) ** 0.7
-    return gl * TROPHY
-SPARKS = [(1305, 600, 0.00, 1.0), (1540, 700, 0.12, 0.8), (1450, 640, 0.25, 0.6), (1265, 830, 0.35, 0.7), (1395, 905, 0.45, 0.55)]
-def sparkles(t):
-    lay = Image.new('L', (W * 2, H * 2), 0); d = ImageDraw.Draw(lay)
-    for t0 in (0.2, 5.2):
-        for sx, sy, dt, k in SPARKS:
-            u = (t - t0 - dt) / 0.5
-            if not 0 <= u < 1: continue
-            s = math.sin(math.pi * u) * 46 * k
-            cx, cy = sx * 2, sy * 2; w_ = max(1.5, s * 0.16)
-            d.polygon([(cx, cy - 2 * s), (cx + w_, cy - w_), (cx + 2 * s, cy), (cx + w_, cy + w_), (cx, cy + 2 * s), (cx - w_, cy + w_), (cx - 2 * s, cy), (cx - w_, cy - w_)], fill=255)
-    a = np.asarray(lay.resize((W, H), Image.LANCZOS)).astype(np.float32) / 255
-    return a
+def ease_out(u): u = min(1, max(0, u)); return 1 - (1 - u) ** 3
+def ease_in(u): u = min(1, max(0, u)); return u ** 2
+def trophy_pose(t):
+    """(dx, dy, angle deg, scale) of the trophy relative to its place in the art; None = exactly in place"""
+    if t < 0.75:                                           # flying in on an arc from the lower right, spinning
+        u = ease_out(t / 0.75)
+        dx = 760 * (1 - u); dy = 420 * (1 - u) - 380 * math.sin(math.pi * u) * (1 - u) * 1.6
+        return dx, dy, 400 * (1 - u), 1.0 + 0.12 * (1 - u)
+    if t < 1.15:                                           # caught: a small dip and settle
+        u = (t - 0.75) / 0.4
+        return 0, 14 * math.sin(math.pi * u) * (1 - u), -3 * math.sin(TAU * u) * (1 - u), 1.0
+    if t < 9.30: return None
+    u = ease_in((t - 9.30) / 0.55)                         # tossed up and out of frame
+    return 420 * u, -1250 * u, -260 * u, 1.0
+
+# ---- ear twitches -------------------------------------------------------------------------------------------------
+def blob(pts, grow=25, blur=18):
+    m = np.zeros((H, W), np.uint8); cv2.fillPoly(m, [np.int32(pts)], 1)
+    m = cv2.dilate(m, np.ones((grow, grow), np.uint8))
+    return cv2.GaussianBlur(m.astype(np.float32), (0, 0), blur)
+EARS = [  # (base, tip, region polygon, twitch direction)
+    ((1160.0, 255.0), (1105.0, 42.0), [(1080, 55), (1120, 35), (1205, 170), (1205, 260), (1120, 265), (1090, 170)], -1),
+    ((1292.0, 232.0), (1398.0, 44.0), [(1255, 185), (1345, 60), (1405, 35), (1420, 90), (1345, 245), (1280, 255)], 1),
+]
+EARW = []
+for base, tip, poly_, sgn in EARS:
+    L = math.hypot(tip[0] - base[0], tip[1] - base[1])
+    along = ((xx - base[0]) * (tip[0] - base[0]) + (yy - base[1]) * (tip[1] - base[1])) / (L * L)
+    EARW.append(np.clip(along, 0, 1.15) * blob(poly_))
+def twitch(t):
+    v = 0.0
+    for t0 in (0.78, 3.6, 6.9):
+        for k in range(2):                                  # a quick double flick
+            u = (t - t0 - 0.22 * k) / 0.2
+            if 0 <= u < 1: v += math.sin(math.pi * u) * (1 - 0.35 * k)
+    return v
 
 def frame(t):
-    f = art.copy()
-    cf = np.asarray(confetti(t)).astype(np.float32); ca = cf[..., 3:] / 255 * BG[..., None]
-    f = f * (1 - ca) + cf[..., :3] * ca                                   # behind the donkey and trophy
-    gl = gleam(t)
-    f = f + (255 - f) * np.clip(0.75 * gl, 0, 1)[..., None] * np.array([1, 0.95, 0.8], np.float32)
-    sp = sparkles(t)
-    if sp.max() > 0:
-        glow = cv2.GaussianBlur(sp, (0, 0), 7)
-        f = 255 - (255 - f) * (1 - np.clip(sp + 0.6 * glow, 0, 1)[..., None] * np.array([1, 0.97, 0.85], np.float32))
+    f = art
+    tw = twitch(t)
+    if tw > 0:
+        mx, my = xx.copy(), yy.copy()
+        for (base, tip, poly_, sgn), wgt in zip(EARS, EARW):
+            a = math.radians(7.0 * tw * sgn) * wgt
+            ca, sa = np.cos(-a), np.sin(-a)
+            dxp, dyp = xx - base[0], yy - base[1]
+            mx = mx + (base[0] + ca * dxp - sa * dyp - xx) * (wgt > 0)
+            my = my + (base[1] + sa * dxp + ca * dyp - yy) * (wgt > 0)
+        f = cv2.remap(art, mx.astype(np.float32), my.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+    pose = trophy_pose(t)
+    if pose is not None:
+        dx, dy, ang, sc = pose
+        base_ = plate if tw <= 0 else plate * (1 - TROPHY[..., None]) + f * TROPHY[..., None] * 0 + (f - art + plate) * TROPHY[..., None]
+        if tw > 0: base_ = plate + (f - art)                    # ear warp never reaches the trophy box
+        M = cv2.getRotationMatrix2D((TCX, TCY), ang, sc); M[0, 2] += dx; M[1, 2] += dy
+        ta = cv2.warpAffine(TROPHY, M, (W, H), flags=cv2.INTER_LINEAR)[..., None]
+        tc = cv2.warpAffine(TC, M, (W, H), flags=cv2.INTER_LINEAR)
+        f = base_ * (1 - ta) + tc
     e = 0.5 - 0.5 * math.cos(TAU * t / P); z = 1.0 + 0.05 * e
     Mz = np.float32([[z, 0, (1 - z) * 1150], [0, z, (1 - z) * 560]])
     return cv2.warpAffine(f, Mz, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
