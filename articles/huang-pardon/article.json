@@ -1,0 +1,18 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "Trump Will Pardon Jensen Huang",
+  "authors": [
+    {
+      "name": "JONATHAN V. LAST"
+    }
+  ],
+  "accent": "#E4002B",
+  "output_prefix": "out/huang-pardon",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}
