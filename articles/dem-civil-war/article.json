@@ -1,0 +1,18 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "We Found the Winner of the Democratic Party’s Civil War",
+  "authors": [
+    {
+      "name": "SARAH LONGWELL"
+    }
+  ],
+  "accent": "#E4002B",
+  "output_prefix": "out/dem-civil-war",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}
