@@ -1,0 +1,18 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "The 2028 Dem Primary Is Stuck on ‘Maybe’",
+  "authors": [
+    {
+      "name": "LAUREN EGAN"
+    }
+  ],
+  "accent": "#E4002B",
+  "output_prefix": "out/dem-primary-maybe",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}
