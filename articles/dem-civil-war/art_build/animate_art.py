@@ -1,4 +1,4 @@
-"""Democratic Party's civil war art: the donkey catches the trophy. The trophy flies in from the lower right on an arc,
+"""Democratic Party's civil war art: the donkey catches the trophy. The trophy falls in from above the top right,
 spinning, and the donkey catches it in its mouth at ~0.75s (a small settle bounce); its ears twitch on the catch and
 again twice later. Near the end the donkey tosses the trophy back up and out of frame (9.3-9.85s), so the loop
 restarts with it flying in. The trophy is cut out by colour (gold + its black base, inside its box); the blue it
@@ -45,13 +45,13 @@ def ease_out(u): u = min(1, max(0, u)); return 1 - (1 - u) ** 3
 def ease_in(u): u = min(1, max(0, u)); return u ** 2
 def trophy_pose(t):
     """(dx, dy, angle deg, scale) of the trophy relative to its place in the art; None = exactly in place"""
-    if t < 0.75:                                           # flying in on an arc from the lower right, spinning
-        u = ease_out(t / 0.75)
-        dx = 760 * (1 - u); dy = 420 * (1 - u) - 380 * math.sin(math.pi * u) * (1 - u) * 1.6
-        return dx, dy, 400 * (1 - u), 1.0 + 0.12 * (1 - u)
+    if t < 0.75:                                           # falling in from above the top right, picking up speed
+        u = t / 0.75
+        dx = 560 * (1 - u); dy = -1080 * (1 - u * u)          # constant drift right-to-left, gravity downward
+        return dx, dy, 320 * (1 - u) ** 1.5, 1.0 + 0.10 * (1 - u)
     if t < 1.15:                                           # caught: a small dip and settle
         u = (t - 0.75) / 0.4
-        return 0, 14 * math.sin(math.pi * u) * (1 - u), -3 * math.sin(TAU * u) * (1 - u), 1.0
+        return 0, 24 * math.sin(math.pi * u) * (1 - u), -4 * math.sin(TAU * u) * (1 - u), 1.0
     if t < 9.30: return None
     u = ease_in((t - 9.30) / 0.55)                         # tossed up and out of frame
     return 420 * u, -1250 * u, -260 * u, 1.0
