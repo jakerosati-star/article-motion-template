@@ -1,8 +1,7 @@
 """Trump Will Pardon Jensen Huang art: the circuit board comes alive. From the first frame, bright pulses of light race
 along the board's traces (bands of light that only light up the fine trace and pad detail of the board, two
 directions along the board's axes) behind Trump and Huang, who are never touched by it (person matte + their grey
-pixels). Trump's thumbs-up gives a quick double pump at 0.15s (and again at 5.2s), a smooth local warp in place.
-Slow push-in. Seamless 10s loop. Run from art_build/. Writes ../art_loop.mp4"""
+pixels). Slow push-in. Seamless 10s loop. Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess
 import numpy as np, cv2
 from PIL import Image
@@ -60,7 +59,7 @@ def pump(t):
     return v
 
 def frame(t):
-    p = pump(t)
+    p = 0.0                                       # thumbs-up pump removed (kept pump() for reference)
     f = art
     if p > 0:                                     # the fist pops toward us: a little up and a little larger
         s = 0.045 * p; dy = -14 * p
