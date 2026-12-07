@@ -60,7 +60,7 @@ def pose(key, t):
     """(scale, angle deg, alpha) for a frame"""
     t0 = TIMES[key]
     if key == 'rampell':
-        return 1.0, 3.2 * math.exp(-t / 1.0) * math.cos(TAU * t / 0.9) * (1 - min(1, t / 3.5)) ** 2, 1.0
+        return 1.0, 4.5 * math.exp(-t / 1.0) * math.sin(TAU * t / 0.9) * (1 - min(1, t / 3.5)) ** 2, 1.0
     if t < t0: return 0.0, 0.0, 0.0
     if t < 9.2:
         u = (t - t0) / 0.35
