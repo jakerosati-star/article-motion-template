@@ -85,7 +85,19 @@ def sticker(cut, border=24, seed=0, facet=None):
     out = Image.new('RGBA', paper_.size, (0, 0, 0, 0)); out.alpha_composite(paper_); out.alpha_composite(cut, (pad, pad))
     return shadow(out, blur=10, off=(6, 10), alpha=0.4)
 
-def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0):
+def text_halo(w, f, col, halo):
+    """a word with a soft shadow behind it (halo = (rgb, strength) or None); returns (image, offset)"""
+    t = text_img(w, f, col)
+    if not halo: return t, (0, 0)
+    pad = max(6, f.size // 6)
+    big = Image.new('RGBA', (t.width + 2 * pad, t.height + 2 * pad), (0, 0, 0, 0))
+    a = Image.new('L', big.size, 0); a.paste(t.getchannel('A'), (pad, pad))
+    a = a.filter(ImageFilter.GaussianBlur(f.size / 14)).point(lambda v: int(min(255, v * halo[1])))
+    sh = Image.new('RGBA', big.size, tuple(halo[0]) + (0,)); sh.putalpha(a)
+    big.alpha_composite(sh, (0, max(1, f.size // 40))); big.alpha_composite(t, (pad, pad))
+    return big, (-pad, -pad)
+
+def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0, halo=None):
     """draw the quote; each run of emphasised words sits on a torn white paper patch, with extra space opened up on
     either side of the run so the patch never covers the neighbouring words"""
     sp = text_len(' ', f); gap = round(f.size * 0.26); padx = round(f.size * 0.16); pady = round(f.size * 0.15)
@@ -109,10 +121,10 @@ def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0):
         for cx, i, w, h_ in pos:
             xy = (round(cx), round(y + li * lh))
             if h_:          # the emphasised words: plain first, turning black once the paper lands behind them
-                c.role = ('hiplain', li); c.alpha_composite(text_img(w, f, col), xy)
+                im_, o_ = text_halo(w, f, col, halo); c.role = ('hiplain', li); c.alpha_composite(im_, (xy[0] + o_[0], xy[1] + o_[1]))
                 c.role = ('hi', li); c.alpha_composite(text_img(w, f, hicol), xy)
             else:
-                c.role = ('line', li); c.alpha_composite(text_img(w, f, col), xy)
+                im_, o_ = text_halo(w, f, col, halo); c.role = ('line', li); c.alpha_composite(im_, (xy[0] + o_[0], xy[1] + o_[1]))
 
 def ship(h, name='Horizontal Logo, White TRANSPARENT.png'): return Q.logo(name, h)   # full wordmark: ship + THE BULWARK
 
@@ -137,6 +149,40 @@ def load_cut(cfg, scale, extend=0):
     return c.resize((round(c.width * scale), round(c.height * scale)), Image.LANCZOS)
 
 # ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
+# newsletter -> (title tag, background). Backgrounds are the artboards of THE_BULWARK_NEWSLETTERS_BACKGROUNDS.ai,
+# matched to the newsletter banners. A quote with no "newsletter" uses the brand red.
+NL_DIR = os.path.join(HERE, 'textures', 'newsletters')
+NEWSLETTERS = {
+    'triad':            ("JVL'S TRIAD", 'bg-01.jpg'),
+    'morning-shots':    ('MORNING SHOTS', 'bg-02.jpg'),
+    'press-pass':       ('PRESS PASS', 'bg-03.jpg'),
+    'false-flag':       ('FALSE FLAG', 'bg-04.jpg'),
+    'the-opposition':   ('THE OPPOSITION', 'bg-05.jpg'),
+    'receipts':         ('RECEIPTS', 'bg-06.jpg'),
+    'hollywood':        ('THE BULWARK GOES TO HOLLYWOOD', 'bg-07.jpg'),
+    'huddled-masses':   ('HUDDLED MASSES', 'bg-08.jpg'),
+    'the-breakdown':    ('THE BREAKDOWN', 'bg-09.jpg'),
+    'overtime':         ('OVERTIME', 'bg-10.jpg'),
+}
+for _k, (_t, _f) in NEWSLETTERS.items(): Q.TEXTURES['nl-' + _k] = os.path.join(NL_DIR, _f)
+
+def _lum(c):
+    c = np.asarray(c, np.float64) / 255; c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
+def _contrast(a, b): la, lb = max(a, b), min(a, b); return (la + 0.05) / (lb + 0.05)
+def palette(kind, size):
+    """readable colours for a background: quote text white or ink, whichever contrasts more with the background
+    (judged on its brightest 20%, since the pattern icons are what the type crosses); quote mark and title tag to
+    match. The emphasis is always ink on torn paper."""
+    bg = np.asarray(Q.backdrop_fill(kind, *size).convert('RGB')).reshape(-1, 3)
+    L = _lum(bg); lo, hi = np.percentile(L, 20), np.percentile(L, 80)
+    white_c = _contrast(1.0, hi); ink_c = _contrast(float(_lum(np.array(INK))), lo)
+    light = ink_c > white_c
+    dark = float(np.median(L)) < 0.03
+    mid = (not light) and float(np.median(L)) > 0.06                 # mid-tone: white type gets a soft shadow
+    return dict(halo=((0, 0, 0), 1.6) if mid else None, text=INK if light else WHITE, qmark=(PAPER if dark else (INK if light else BLACK)),
+                tag_bg=RED if dark else (INK if not light or True else INK), tag_fg=WHITE, light=light)
+
 def scene(kind, size):
     """a Scene (quote_card.py) so the same drawing makes the still and the animation; the background is its own layer"""
     c = Q.Scene(size, (0, 0, 0)); c.meta = dict(side=False, style='collage')
@@ -149,7 +195,7 @@ C1_FMT = {
     '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=520, qs=92, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 70)),
     '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=440, qs=88, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
     '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=600, qs=98, qm=(240, 56, 250), name=(56, 1290, 44), logo=(64, 1480, 72)),
-    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=570, qs=88, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
+    '16x9': dict(size=(1920, 1080), st=0.95, off=(120, 150), qx=90, qtop=230, qw=900, qh=470, qs=82, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
 }
 C2_FMT = {
     '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=575, qs=72, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(75, 1275, 70)),
@@ -170,13 +216,53 @@ def name_logo(c, cfg, F, fg, bg, rot, seed, qend=None):
     n, _ = strip(cfg['author'], sz, fg=fg, bg=bg, rot=rot, seed=seed); c.role = 'name'; c.alpha_composite(n, (x, y))
     lx, lb, lh = F['logo']; lg = ship(lh); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
 
+ATTR_WD = 112.5                                    # Special Gothic Semi Expanded (the quote is Condensed, 75)
+
+def nl_tag(c, cfg, F, P_):
+    """small newsletter title tag, set beside the big quote mark (no lockup: just the name, in the brand type)"""
+    nl = cfg.get('newsletter')
+    if not nl: return
+    title = NEWSLETTERS[nl][0]
+    m, mx, my = F['qm']; sz = max(26, round(m * 0.13))
+    t = text_img(title, font(800, 100, sz), P_['tag_fg'])
+    bb = t.getchannel('A').getbbox(); ink = bb[3] - bb[1]
+    padx, pady = round(sz * 0.45), round(sz * 0.32)
+    box = Image.new('RGBA', (bb[2] - bb[0] + 2 * padx, ink + 2 * pady), P_['tag_bg'] + (255,))
+    box.alpha_composite(t, (padx - bb[0], pady - bb[1]))
+    qb = Q.qmark(m, BLACK).getchannel('A').getbbox()
+    x = mx + qb[2] + round(m * 0.08); y = my + qb[1] + round((qb[3] - qb[1]) * 0.18)
+    c.role = 'nltag'; c.alpha_composite(box, (x, y))
+
+def attribution(c, cfg, F, qx, q_ink_bottom, gap, fg, bg, rot, seed):
+    """'— NAME' on a torn strip, in Semi Expanded, set right after the quote: the gap from the quote's last line to
+    the attribution's type matches the gap from the quote mark to the quote's first line"""
+    sz = F['name'][2]
+    txt = '\u2014 ' + cfg['author']
+    n, _ = strip(txt, sz, fg=fg, bg=bg, rot=rot, seed=seed, wt=700, wd=ATTR_WD)
+    a_ = np.asarray(n).astype(np.int32)
+    ink = (a_[..., 3] > 200) & (a_[..., :3].sum(2) < 3 * 90)                        # the dark type on the paper
+    inset = int(np.where(ink.any(1))[0][0])                                         # strip image top -> its type
+    c.role = 'name'; c.alpha_composite(n, (qx - 14, round(q_ink_bottom + gap - inset)))
+
+def logo_only(c, F):
+    lx, lb, lh = F['logo']; lg = ship(lh); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
+
 def C1(cfg, fmt='4x5'):
-    F = C1_FMT[fmt]; c = scene('bg-red', F['size'])     # brand red background
+    F = C1_FMT[fmt]
+    kind = 'nl-' + cfg['newsletter'] if cfg.get('newsletter') else 'bg-red'        # non-newsletter: brand red
+    c = scene(kind, F['size']); P_ = palette(kind, F['size'])
     place_sticker(c, cfg, F, 1)
     words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], lhk=1.22)
-    m, mx, my = F['qm']; c.role = 'qmark'; c.alpha_composite(Q.qmark(m, BLACK), (mx, my))
-    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, WHITE, BLACK, seed=11)
-    name_logo(c, cfg, F, INK, PAPER, 2, 3, qend=F['qtop'] + len(ls) * lh)
+    m, mx, my = F['qm']; qmk = Q.qmark(m, P_['qmark']); c.role = 'qmark'; c.alpha_composite(qmk, (mx, my))
+    nl_tag(c, cfg, F, P_)
+    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, P_['text'], BLACK, seed=11, halo=P_['halo'])
+    # spacing: quote mark -> first line, and last line -> attribution, measured on the ink
+    first = text_img(' '.join(w for _, w in ls[0]), f, WHITE).getchannel('A').getbbox()
+    last = text_img(' '.join(w for _, w in ls[-1]), f, WHITE).getchannel('A').getbbox()
+    gap = (F['qtop'] + first[1]) - (my + qmk.getchannel('A').getbbox()[3])
+    q_bottom = F['qtop'] + (len(ls) - 1) * lh + last[3]
+    attribution(c, cfg, F, F['qx'], q_bottom, gap, INK, PAPER, 1.5, 3)
+    logo_only(c, F)
     return c
 
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------

@@ -57,6 +57,7 @@ class CollageCard:
                 r = im.resize((round(w * s), round(h * s)), Image.BICUBIC).rotate(rot, resample=Image.BICUBIC, expand=True)
                 c.alpha_composite(r, (round(xy[0] + w / 2 - r.width / 2), round(xy[1] + h / 2 - r.height / 2)))
         if 'qmark' in R: c.alpha_composite(*R['qmark'])            # on screen from frame 0
+        if 'nltag' in R: c.alpha_composite(*R['nltag'])            # the newsletter title tag too
         for n in self.lines:
             t0 = self.t_line(n); o_ = 1.0 if n == 0 else out
             if self.kind == 'C2':                                   # each torn strip slaps on
