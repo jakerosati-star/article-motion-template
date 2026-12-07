@@ -1,6 +1,7 @@
-"""MAGA men revolt art: the comic speed lines boil (a hand-drawn jitter: the lines turn a fraction of a degree about
-their focal point every two frames) and the NOW HIRING sign throbs - it swells slightly and its lettering glows - with
-a strong first beat at 0.1s, then a gentle pulse. The guy on the couch never moves. Slow push-in. Seamless 10s loop.
+"""MAGA men revolt art: the sign is a glowing screen. It flickers, and flashes between NOW HIRING and GET A JOB! (a
+fresh panel painted in the sign's own style, sign_job.png) with a TV-glitch cut each time; its red light spills onto the
+background and onto the guy (a reflected glow strongest on his side facing it). The comic speed lines boil gently (a
+slow hand-drawn jitter about their focal point). The guy on the couch never moves. Slow push-in. Seamless 10s loop.
 Foreground (guy + couch + cap + sign + legs) by colour (the background is the only yellow/orange) plus a traced cap
 and sign. Behind them the speed lines are continued along their own rays from the focal point (540, 621), which they
 converge on (fitted from the line directions). Run from art_build/. Writes ../art_loop.mp4"""
@@ -64,33 +65,60 @@ SHADOW = np.zeros((H, W), np.float32); cv2.ellipse(SHADOW, (1488, 935), (340, 85
 SHADOW = cv2.GaussianBlur(SHADOW, (0, 0), 12)
 
 rng = np.random.default_rng(9)
-BOIL = rng.choice([-1.0, -0.5, 0.5, 1.0], N // 2)
+BOIL = rng.choice([-1.0, -0.5, 0.5, 1.0], N // 4)
 BOIL[0] = 0.0
 def boil(t):
     i = int(round(t * FPS)) % N
-    return 0.6 * BOIL[i // 2]
+    return 0.22 * BOIL[i // 4]
 
-def throb(t):
-    v = 0.0
-    u = t - 0.10                                                     # the first beat: strong
-    if u >= 0: v = max(v, math.exp(-u / 0.35) * min(1, u / 0.08))
-    v = max(v, 0.35 * (0.5 - 0.5 * math.cos(TAU * t / 1.25)) * min(1, max(0, (t - 0.8) / 0.6)) * (1 - min(1, max(0, (t - 9.2) / 0.6))))
-    return v
+JOB = np.array(Image.open('sign_job.png').convert('RGB')).astype(np.float32)
+JOBC = JOB * SIGN[..., None]
+JOBT = np.load('job_pink.npy').astype(np.float32)                    # GET A (pink) lights up like NOW does
+# where his body faces the sign: weight his pixels by how far right they are (the sign is to his right)
+FACING = GUY * np.clip((xx - 250) / 650, 0, 1) ** 1.3 * np.clip(1 - (yy - 250) / 900, 0.25, 1)
+GLOW_BG = cv2.GaussianBlur(SIGN, (0, 0), 55)
+
+# schedule: NOW HIRING / GET A JOB! alternating, with a glitch cut at each change (whole loop starts and ends on NOW)
+CUTS = [0.55, 1.75, 2.95, 4.15, 5.35, 6.55, 7.75, 8.95]                # face flips at each cut (even count)
+def face(t):
+    """0 = NOW HIRING, 1 = GET A JOB!; during a cut it stutters between the two"""
+    n = sum(1 for c in CUTS if t >= c + 0.12); f = n % 2
+    for c in CUTS:
+        u = t - c
+        if 0 <= u < 0.12:
+            i = int(u * FPS)
+            prev = sum(1 for c2 in CUTS if c2 < c) % 2
+            return prev if i % 2 == 0 else 1 - prev
+    return f
+fl = np.random.default_rng(5).normal(0, 1, N)
+fl = np.convolve(np.r_[fl[-3:], fl, fl[:3]], np.ones(4) / 4, 'same')[3:-3]   # smooth-ish, periodic
+def brightness(t):
+    """screen brightness: base hum + flicker + a flash at each cut and at the very start"""
+    i = int(round(t * FPS)) % N
+    k = 0.55 + 0.12 * fl[i]
+    for c in [0.10] + CUTS:
+        u = t - c
+        if 0 <= u < 0.35: k += 0.6 * math.exp(-u / 0.10)
+    return max(0.2, k)
 
 def frame(t):
     M = cv2.getRotationMatrix2D(F, boil(t), 1.0)
     f = cv2.warpAffine(plate, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
     f = f * (1 - SHADOW[..., None]) + plate * SHADOW[..., None]
-    f = f * (1 - GUY[..., None]) + GUYC
-    k = throb(t)
-    sc = 1 + 0.035 * k
-    Ms = np.float32([[sc, 0, (1 - sc) * SC[0]], [0, sc, (1 - sc) * SC[1]]])
-    sa = cv2.warpAffine(SIGN, Ms, (W, H), flags=cv2.INTER_LINEAR)[..., None]
-    sc_ = cv2.warpAffine(SIGNC, Ms, (W, H), flags=cv2.INTER_LINEAR)
-    le = cv2.warpAffine(LETTERS, Ms, (W, H), flags=cv2.INTER_LINEAR)
-    glow = cv2.GaussianBlur(le, (0, 0), 10) * 0.8 * k
-    f = f * (1 - sa) + sc_
-    f = 255 - (255 - f) * (1 - np.clip(0.9 * le * k + glow, 0, 1)[..., None] * np.array([1, 0.92, 0.92], np.float32))
+    k = brightness(t)
+    red = np.array([1.0, 0.25, 0.22], np.float32)
+    f = 255 - (255 - f) * (1 - np.clip(0.35 * k * GLOW_BG, 0, 1)[..., None] * red)        # red spill on the wall
+    gw = np.clip(0.75 * k * FACING, 0, 0.85)[..., None]                                 # reflected glow on him
+    lit = GUYC * (1 - 0.55 * gw * np.array([0.0, 1.0, 1.0], np.float32))                # warm it toward red ...
+    lit = lit + (255 * GUY[..., None] - lit) * gw * 0.45 * red                              # ... and lift it
+    f = f * (1 - GUY[..., None]) + lit
+    fc = face(t)
+    sc_ = SIGNC if fc == 0 else JOBC
+    lt = LETTERS if fc == 0 else JOBT * SIGN
+    f = f * (1 - SIGN[..., None]) + sc_
+    glow = cv2.GaussianBlur(lt, (0, 0), 9) * 0.9 * k
+    f = 255 - (255 - f) * (1 - np.clip(0.75 * lt * k + glow, 0, 1)[..., None] * np.array([1, 0.9, 0.9], np.float32))
+    f = 255 - (255 - f) * (1 - (0.18 * k * SIGN)[..., None] * red)                       # the whole screen lifts
     e = 0.5 - 0.5 * math.cos(TAU * t / P); z = 1.0 + 0.045 * e
     Mz = np.float32([[z, 0, (1 - z) * 1000], [0, z, (1 - z) * 520]])
     return cv2.warpAffine(f, Mz, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
