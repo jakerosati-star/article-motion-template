@@ -88,6 +88,11 @@ def render(card, path):
 
 if __name__ == '__main__':
     path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
+    if 'newsletter' not in cfg and cfg.get('source'):
+        import newsletter
+        try:
+            cfg['newsletter'] = newsletter.newsletter_for(cfg['source']); json.dump(cfg, open(path, 'w'), indent=2, ensure_ascii=False)
+        except Exception as e: print('could not look up the newsletter (%s)' % e)
     arg = lambda k, d: sys.argv[sys.argv.index(k) + 1].split(',') if k in sys.argv else d
     out = os.path.join(base, cfg.get('out', 'card'))
     for L in arg('--layouts', ['C1', 'C2']):

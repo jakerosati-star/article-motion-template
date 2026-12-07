@@ -163,6 +163,7 @@ NEWSLETTERS = {
     'huddled-masses':   ('HUDDLED MASSES', 'bg-08.jpg'),
     'the-breakdown':    ('THE BREAKDOWN', 'bg-09.jpg'),
     'overtime':         ('OVERTIME', 'bg-10.jpg'),
+    'focus-group':      ('THE FOCUS GROUP', 'bg-11-focus-group.jpg'),
 }
 for _k, (_t, _f) in NEWSLETTERS.items(): Q.TEXTURES['nl-' + _k] = os.path.join(NL_DIR, _f)
 
@@ -244,8 +245,10 @@ def attribution(c, cfg, F, qx, q_ink_bottom, gap, fg, bg, rot, seed):
     inset = int(np.where(ink.any(1))[0][0])                                         # strip image top -> its type
     c.role = 'name'; c.alpha_composite(n, (qx - 14, round(q_ink_bottom + gap - inset)))
 
-def logo_only(c, F):
-    lx, lb, lh = F['logo']; lg = ship(lh); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
+def logo_only(c, F, P_=None):
+    """the white wordmark; the black one on light backgrounds"""
+    name = 'Horizontal Logo, Black TRANSPARENT.png' if P_ and P_.get('light') else 'Horizontal Logo, White TRANSPARENT.png'
+    lx, lb, lh = F['logo']; lg = ship(lh, name); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
 
 def C1(cfg, fmt='4x5'):
     F = C1_FMT[fmt]
@@ -262,7 +265,7 @@ def C1(cfg, fmt='4x5'):
     gap = (F['qtop'] + first[1]) - (my + qmk.getchannel('A').getbbox()[3])
     q_bottom = F['qtop'] + (len(ls) - 1) * lh + last[3]
     attribution(c, cfg, F, F['qx'], q_bottom, gap, INK, PAPER, 1.5, 3)
-    logo_only(c, F)
+    logo_only(c, F, P_)
     return c
 
 # ---- C2: the quote torn out line by line ----------------------------------------------------------------------------
@@ -312,6 +315,14 @@ def C3(cfg):
 
 if __name__ == '__main__':
     path = sys.argv[1]; cfg = json.load(open(path)); base = os.path.dirname(os.path.abspath(path))
+    if 'newsletter' not in cfg and cfg.get('source'):                # auto-fill from the article link, once
+        import newsletter
+        try:
+            cfg['newsletter'] = newsletter.newsletter_for(cfg['source'])
+            json.dump(cfg, open(path, 'w'), indent=2, ensure_ascii=False)
+            print('newsletter:', cfg['newsletter'] or 'none (default red)')
+        except Exception as e:
+            print('could not look up the newsletter (%s); using the default red' % e)
     out = os.path.join(base, cfg.get('out', 'card'))
     fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else FORMATS
     for fn in (C1, C2):
