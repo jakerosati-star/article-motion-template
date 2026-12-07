@@ -54,30 +54,64 @@ def gleam(t):
 
 # ---- gold coins ----------------------------------------------------------------------------------------------------
 rng = np.random.default_rng(21)
-NC = 46
+NC = 30
 K_X = rng.uniform(-30, W + 30, NC); K_PH = rng.uniform(0, 1, NC); K_N = rng.integers(1, 3, NC)    # falls per loop
-K_R = rng.uniform(26, 50, NC); K_SP = rng.integers(2, 6, NC) * np.where(rng.random(NC) < 0.5, -1, 1)
+K_R = rng.uniform(34, 62, NC); K_SP = rng.integers(3, 8, NC) * np.where(rng.random(NC) < 0.5, -1, 1)
 K_TILT = rng.uniform(-35, 35, NC); K_DR = rng.uniform(-40, 40, NC)
 order = np.argsort(K_R)                                         # small (far) coins drawn first
+import sys as _sys; _sys.path.insert(0, '../../..')
+from render_card import font as _font
+_COIN = {}
+def _face(R2):
+    """the flat (unrotated) coin face at 2x: metallic gold, ridged rim, embossed $ (cached per size)"""
+    if R2 in _COIN: return _COIN[R2]
+    size = 2 * R2
+    yy_, xx_ = np.mgrid[0:size, 0:size].astype(np.float32); c = R2 - 0.5
+    rr = np.hypot(xx_ - c, yy_ - c); ang = np.arctan2(yy_ - c, xx_ - c)
+    inside = rr <= R2
+    # flat metal: a smooth diagonal sheen (light band) rather than a round 3D highlight
+    d = ((xx_ - c) + (yy_ - c)) / (2 * R2)
+    sheen = np.exp(-((d + 0.25) / 0.18) ** 2) * 0.55
+    base = np.stack([np.full_like(d, 222), np.full_like(d, 168), np.full_like(d, 48)], -1)
+    col = base * (0.86 - 0.18 * d)[..., None]
+    col = col + (np.array([255, 246, 200]) - col) * sheen[..., None]
+    # ridged rim (reeding) and a raised border ring
+    rim = (rr > R2 * 0.86) & inside
+    ridge = 0.8 + 0.2 * np.cos(ang * 48)
+    col[rim] = col[rim] * ridge[rim][..., None] * 0.9
+    ring = (rr > R2 * 0.78) & (rr <= R2 * 0.82)
+    col[ring] = col[ring] * 0.72
+    im = Image.fromarray(np.clip(np.dstack([col, inside * 255.0]), 0, 255).astype(np.uint8), 'RGBA')
+    # embossed $: a dark copy offset down-right under a light copy (a struck relief)
+    f = _font(800, 75, int(R2 * 1.25))
+    for (ox, oy, colr) in ((3, 3, (120, 78, 12, 200)), (-1, -1, (255, 236, 160, 220)), (0, 0, (205, 150, 40, 255))):
+        t = Image.new('RGBA', (size, size), (0, 0, 0, 0)); ImageDraw.Draw(t).text((R2 + ox, R2 + oy), '$', font=f, fill=colr, anchor='mm')
+        im.alpha_composite(t)
+    _COIN[R2] = im
+    return im
+
 def coin_sprite(rad, sx, tilt):
-    """a gold coin at 2x, flattened horizontally by sx (spin), rotated by tilt: bright gold face with a vertical
-    gradient, darker rim and raised inner ring, edge thickness showing as it turns"""
-    s2 = 2; R2 = int(rad * s2); size = 2 * R2 + 12
-    w = max(2.0, R2 * abs(sx)); thick = R2 * 0.18 * (1 - abs(sx)) + 1
-    yy_, xx_ = np.mgrid[0:size, 0:size].astype(np.float32); c = size / 2
-    lit = 0.88 + 0.12 * abs(sx)
-    def ell(cx, a_, b_): return (((xx_ - cx) / max(a_, 0.5)) ** 2 + ((yy_ - c) / b_) ** 2) <= 1
-    edge = ell(c + thick * np.sign(sx if sx != 0 else 1), w, R2)
-    face = ell(c, w, R2); rim = face & ~ell(c, w * 0.86, R2 * 0.86); ring = ell(c, w * 0.72, R2 * 0.72) & ~ell(c, w * 0.64, R2 * 0.64)
-    g = (yy_ - (c - R2)) / (2 * R2)                                  # 0 top -> 1 bottom
-    col = np.zeros((size, size, 4), np.float32)
-    col[edge] = (176, 118, 22, 255)
-    base = np.stack([255 - 25 * g, 214 - 70 * g, 90 - 60 * g], -1) * lit
-    col[face, :3] = base[face]; col[face, 3] = 255
-    col[rim, :3] = (base[rim] * 0.80); col[ring, :3] = base[ring] * 0.86
-    hl = face & (((xx_ - (c - w * 0.3)) / max(w * 0.35, 1)) ** 2 + ((yy_ - (c - R2 * 0.45)) / (R2 * 0.25)) ** 2 <= 1)
-    col[hl, :3] = col[hl, :3] * 0.5 + np.array([255, 250, 215]) * 0.5
-    im = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8), 'RGBA')
+    """the coin face squashed horizontally by sx as it spins, with its edge (a band of reeded metal) showing as it
+    turns edge-on; then tilted"""
+    s2 = 2; R2 = int(rad * s2)
+    face = _face(R2)
+    w = max(2, int(round(2 * R2 * abs(sx))))
+    thick = int(round(R2 * 0.22 * (1 - abs(sx)))) + 2
+    size = 2 * R2 + 2 * thick + 8
+    im = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    edge = Image.new('RGBA', (w + thick, 2 * R2), (0, 0, 0, 0))
+    m = Image.new('L', (w + thick, 2 * R2), 0); ImageDraw.Draw(m).ellipse([0, 0, w + thick - 1, 2 * R2 - 1], fill=255)
+    stripes = np.zeros((2 * R2, w + thick, 4), np.uint8); yy_ = np.arange(2 * R2)[:, None]
+    shade = (150 + 40 * (np.sin(yy_ / 2.2) > 0)).astype(np.uint8)
+    stripes[..., 0] = shade; stripes[..., 1] = (shade * 0.72).astype(np.uint8); stripes[..., 2] = (shade * 0.2).astype(np.uint8); stripes[..., 3] = 255
+    edge = Image.fromarray(stripes, 'RGBA'); edge.putalpha(m)
+    sq = face.resize((w, 2 * R2), Image.LANCZOS)
+    if sx < 0: sq = sq.transpose(Image.FLIP_LEFT_RIGHT)
+    if sx < 0:                                          # back of the coin: plain face, no $
+        bk = _face(R2).copy(); bk = Image.new('RGBA', bk.size, (0, 0, 0, 0)); bk.alpha_composite(_face(R2))
+    cx = size // 2
+    im.alpha_composite(edge, (cx - w // 2 + (thick if sx >= 0 else -thick) // 2 - thick // 2, 4 + thick))
+    im.alpha_composite(sq, (cx - w // 2, 4 + thick))
     return im.rotate(tilt, resample=Image.BICUBIC).resize((size // s2, size // s2), Image.LANCZOS)
 def coins(t):
     lay = Image.new('RGBA', (W, H), (0, 0, 0, 0))
