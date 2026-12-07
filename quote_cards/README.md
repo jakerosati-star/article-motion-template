@@ -1,0 +1,95 @@
+# Bulwark pull-quote cards (paid social)
+
+Animated pull-quote share cards, separate from the article motion cards in `../articles`. This note is the handoff:
+what was decided, how to make a card, and what is open.
+
+## The approved design: C1 (collage)
+
+`collage.py` → `C1(cfg, fmt)`. C1 is the standard card, for newsletter and non-newsletter quotes alike.
+
+- **Background**: the newsletter's brand texture (`textures/newsletters/`), or the Bulwark brand red
+  (`../BACKGROUNDS/BULWARK-BACKGROUND-RED.jpg`) for quotes not from a newsletter.
+- **Author**: a cut-out "sticker" (person cut-out, `cutouts/<slug>.png`, made with `../cutout.py` from
+  `../headshots/<slug>.jpg`). It has a solid off-white border cut in straight, angular facets and a soft drop shadow,
+  like the podcast art. It sits bottom-right, running off the edge.
+- **Quote**: Special Gothic **Condensed** (width 75), bold, with more line spacing than default (`lhk=1.22`). A large
+  opening quote mark sits top-left, and the closing ” hangs on the last word. Keep the source's punctuation, and end the
+  sentence with a period.
+- **Emphasis** (`highlight`): ink-black type on torn white paper patches, with space opened up so a patch never
+  covers neighbouring words. This is used on every background.
+- **Attribution**: `— NAME` on a torn paper strip, in Special Gothic **Semi Expanded** (width 112.5, per the designer:
+  complementary type, to avoid the wall-of-text look). It sits right after the quote: the gap from the quote's last
+  line to the attribution matches the gap from the quote mark to the first line, measured on the ink.
+- **Newsletter title tag**: a small plain-text tag beside the quote mark (no newsletter lockups or logos). It's black
+  with white type, or Bulwark red on dark backgrounds.
+- **Logo**: the full horizontal Bulwark wordmark (ship + THE BULWARK, never the ship icon alone). It sits bottom-left:
+  white, or black on light backgrounds.
+- **Readability is key**: `palette()` picks white or ink quote type per background (WCAG contrast, judged on the
+  pattern). White type on mid-tone backgrounds (Huddled Masses, Breakdown, Overtime) gets a soft dark shadow.
+
+### Newsletters → backgrounds
+
+| key | tag | background |
+|---|---|---|
+| triad | JVL'S TRIAD | bg-01 black tridents |
+| morning-shots | MORNING SHOTS | bg-02 red cannons |
+| press-pass | PRESS PASS | bg-03 brown Capitol |
+| false-flag | FALSE FLAG | bg-04 yellow flags (ink type, black logo) |
+| the-opposition | THE OPPOSITION | bg-05 navy arrows |
+| receipts | RECEIPTS | bg-06 green dollar signs |
+| hollywood | THE BULWARK GOES TO HOLLYWOOD | bg-07 red statues |
+| huddled-masses | HUDDLED MASSES | bg-08 olive torches |
+| the-breakdown | THE BREAKDOWN | bg-09 orange speech bubbles |
+| overtime | OVERTIME | bg-10 slate clocks |
+| focus-group | THE FOCUS GROUP | bg-11 light blue (ink type, black logo) |
+
+`bg-01`–`bg-10` are the artboards of `THE_BULWARK_NEWSLETTERS_BACKGROUNDS.ai`, rendered at 216 dpi. `bg-11` was
+supplied separately.
+
+**Auto-fill**: if a card has a `source` link and no `newsletter`, `newsletter.py` looks the article up (Substack post
+API → section id → section slug → our key). It writes the result into card.json, where it can be overridden;
+`"newsletter": null` forces the red. Sections outside the 11 newsletters get the red.
+
+## Animation (`collage_anim.py`): 10s loop
+
+- Frame 0 already shows the sticker, quote mark, title tag and first quote line with its emphasis. **Always start
+  with something on screen.**
+- Everything else is "slapped on" like paper: it drops in slightly large and tilted, then lands with a small
+  overshoot. The quote comes in line by line about 0.16s apart, and each emphasis patch lands in sequence with its own
+  line (not after the whole quote). Then the name strip, then the logo. The build is done by about 1.5s.
+- The sticker sways gently, two cycles per loop.
+- At 9.3–9.85s everything but frame 0's elements fades out, so the loop returns to frame 0 seamlessly.
+
+## Making a card
+
+```
+cards/<slug>/card.json:
+{ "quote": "...", "highlight": "exact phrase from the quote", "author": "CATHERINE RAMPELL",
+  "headshot": "catherine-rampell", "source": "<article url>", "out": "<slug>",
+  "formats": ["4x5", "1x1", "9x16", "16x9"] }
+```
+
+```
+python3 ../cutout.py ../headshots/<slug>.jpg cutouts/<slug>.png    # once per author
+python3 collage.py cards/<slug>/card.json [--formats 4x5]           # stills (C1 and C2)
+python3 collage_anim.py cards/<slug>/card.json --layouts C1        # animations
+```
+
+The 9:16 layouts keep text, logo and face clear of the platform overlays: the top 250px, the bottom 420px and the
+right 140px.
+
+## Other files and earlier directions (kept for reference, not in use)
+
+- `quote_card.py` holds the A2/A3/B2 layouts and the `Scene` layer recorder; `anim.py` animates them. A2 (headshot on
+  the poster-wall texture over a red quote panel) and B2 were approved earlier, then superseded by C1. The user
+  disliked A3 (quote on top, framed headshot).
+- `collage.py` C2 is the "torn strip" version on black, with yellow #FFBA2E emphasis strips; the user liked it, but
+  C1 was chosen. C3 is an unused exploration.
+- `explore.py` holds the first six static directions.
+- Test quote: `cards/budget-nerds` (Catherine Rampell, Receipts).
+
+## Open / next
+
+- Only Catherine Rampell has a cut-out so far; other authors need `cutout.py` run on their headshot. Headshots must
+  be a grey subject on a flat colour, or check the cut-out by eye.
+- The brand book wasn't seen; "Semi Expanded" was assumed to be width 112.5 on the variable font.
