@@ -140,12 +140,26 @@ def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
 
 def load_cut(cfg, scale, extend=0):
     """the person cut-out; extend > 0 continues the bottom (the photo's cropped torso) downward by that many px of
-    the final size, repeating its last rows, so a sticker placed high still runs off the bottom of the frame"""
+    the final size, so a sticker placed high still runs off the bottom of the frame. The fill is the bottom rows'
+    colour smoothed sideways (repeating a raw row smears every detail into vertical streaks), blended into the photo
+    over a band, with fine grain so it matches the photo's texture"""
     c = Image.open(os.path.join(HERE, 'cutouts', cfg['headshot'] + '.png')).convert('RGBA')
     c = c.crop(c.getbbox())
     if extend:
-        e = round(extend / scale); a = np.asarray(c)
-        c = Image.fromarray(np.concatenate([a, np.repeat(a[-3:-2], e, 0)], 0))
+        e = round(extend / scale); a = np.asarray(c).astype(np.float32)
+        src = a[-12:-2].mean(0)                                              # colour of the last rows, averaged
+        rgb = cv2.GaussianBlur(src[None, :, :3], (0, 0), sigmaX=max(8, a.shape[1] / 40))[0]
+        sd = float(a[-12:-2][a[-12:-2, :, 3] > 128][:, :3].std()) * 0.6          # match the photo's grain
+        g = cv2.GaussianBlur(np.random.default_rng(5).normal(0, 1, (e, a.shape[1])).astype(np.float32), (0, 0), 0.8)
+        rgb = np.clip(rgb[None] + (g / g.std() * sd)[..., None], 0, 255)
+        al = np.where(src[:, 3:] > 128, 255.0, 0.0)                         # crisp edge: a soft one smears into a haze
+        al = cv2.GaussianBlur(al.T, (0, 0), sigmaX=1.0).T
+        al = np.repeat(al[None], e, 0)
+        ext = np.concatenate([rgb, al], 2)
+        band = min(160, a.shape[0] // 4)                                     # fade the photo's last rows into the fill
+        k = np.linspace(0, 1, band)[:, None, None]
+        a[-band:, :, :3] = a[-band:, :, :3] * (1 - k) + ext[:band, :, :3] * k
+        c = Image.fromarray(np.clip(np.concatenate([a, ext], 0), 0, 255).astype(np.uint8))
     return c.resize((round(c.width * scale), round(c.height * scale)), Image.LANCZOS)
 
 # ---- C1: sticker portrait on the poster wall ---------------------------------------------------------------------
