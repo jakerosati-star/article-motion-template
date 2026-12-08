@@ -58,7 +58,7 @@ API → section id → section slug → our key). It writes the result into card
   overshoot. The quote comes in line by line about 0.16s apart, and each emphasis patch lands in sequence with its own
   line (not after the whole quote). Then the name strip, then the logo. The build is done by about 1.5s.
 - The sticker sways gently, two cycles per loop.
-- At 9.3–9.85s everything but frame 0's elements fades out, so the loop returns to frame 0 seamlessly.
+- Nothing fades out at the end: the finished card holds to the last frame (per the user), and the loop restarts at frame 0.
 
 ## Making a card
 

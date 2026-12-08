@@ -1,12 +1,12 @@
 """Animated collage quote cards (C1, C2): a 10s loop. Frame 0 already shows the author sticker, the quote mark and the
-first line of the quote (with its emphasis); everything else builds on from 0.1s and fades back out at the end. Everything is 'slapped on' like paper: each piece drops in
+first line of the quote (with its emphasis); everything else builds on from 0.1s and then holds to the end (no fade-out). Everything is 'slapped on' like paper: each piece drops in
 slightly large and twisted, lands with a small overshoot, and casts its shadow as it lands.
   0.10-0.55  the author sticker slaps on (bottom-right), then sways gently for the rest of the loop
   0.30       the quote mark (C1)
   0.45-      the quote, line by line ~0.16s apart (C1: lines rise in; C2: each torn strip slaps on)
-  in step    C1: as each line with the key phrase arrives, its torn paper patch slaps on and the words turn black
+  in step    C1: as each line with the key phrase arrives, its torn paper patch slaps on and the words turn red
   after      the name strip slaps on, then the ship logo pops
-  9.30-9.85  everything but the background fades out, so the loop restarts cleanly
+  to 10.0    the finished card holds; nothing fades out, so the text stays readable to the last frame
 Usage: python3 collage_anim.py <card.json> [--layouts C1,C2] [--formats 4x5,1x1,9x16,16x9]"""
 import os, sys, json, math, subprocess
 import numpy as np
@@ -16,7 +16,6 @@ import collage, anim
 from anim import clamp, eoc, ramp, merge_roles, with_alpha
 
 P = 10.0; FPS = 30; N = int(P * FPS); TAU = 2 * math.pi
-OUT0, OUTD = 9.30, 0.55
 
 def slap(c, im, xy, t, t0, d=0.32, twist=4.0, big=0.16, out=1.0):
     """drop in from slightly larger and twisted, land with a small overshoot"""
@@ -45,7 +44,7 @@ class CollageCard:
 
     def frame(self, t):
         R = self.R; c = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 255))
-        out = 1 - eoc(ramp(t, OUT0, OUTD))
+        out = 1.0                                                  # no fade-out: the text holds to the last frame
         c.alpha_composite(*R['bg'])
         if 'sticker' in R:                                          # on screen from frame 0, swaying gently (2 cycles a loop)
             im, xy = R['sticker']
