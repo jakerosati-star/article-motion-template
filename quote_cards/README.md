@@ -15,7 +15,7 @@ what was decided, how to make a card, and what is open.
 - **Quote**: Special Gothic **Condensed** (width 75), bold, with more line spacing than default (`lhk=1.22`). A large
   opening quote mark sits top-left, and the closing ” hangs on the last word. Keep the source's punctuation, and end the
   sentence with a period.
-- **Emphasis** (`highlight`): ink-black type on torn white paper patches, with space opened up so a patch never
+- **Emphasis** (`highlight`): Bulwark-red type on torn white paper patches (`"highlight_color": "ink"` or a hex overrides it per card), with space opened up so a patch never
   covers neighbouring words. This is used on every background.
 - **Attribution**: `— NAME` on a torn paper strip, in Special Gothic **Semi Expanded** (width 112.5, per the designer:
   complementary type, to avoid the wall-of-text look). It sits right after the quote: the gap from the quote's last

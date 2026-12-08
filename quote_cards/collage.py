@@ -167,6 +167,13 @@ NEWSLETTERS = {
 }
 for _k, (_t, _f) in NEWSLETTERS.items(): Q.TEXTURES['nl-' + _k] = os.path.join(NL_DIR, _f)
 
+def hl_colour(cfg):
+    """emphasis type on the torn paper: Bulwark red by default; a card can set "highlight_color" to "ink" or a hex"""
+    v = cfg.get('highlight_color', 'red')
+    if v == 'red': return RED
+    if v in ('ink', 'black'): return BLACK
+    v = v.lstrip('#'); return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
+
 def _lum(c):
     c = np.asarray(c, np.float64) / 255; c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     return 0.2126 * c[..., 0] + 0.7152 * c[..., 1] + 0.0722 * c[..., 2]
@@ -258,7 +265,7 @@ def C1(cfg, fmt='4x5'):
     words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], lhk=1.22)
     m, mx, my = F['qm']; qmk = Q.qmark(m, P_['qmark']); c.role = 'qmark'; c.alpha_composite(qmk, (mx, my))
     nl_tag(c, cfg, F, P_)
-    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, P_['text'], BLACK, seed=11, halo=P_['halo'])
+    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, P_['text'], hl_colour(cfg), seed=11, halo=P_['halo'])
     # spacing: quote mark -> first line, and last line -> attribution, measured on the ink
     first = text_img(' '.join(w for _, w in ls[0]), f, WHITE).getchannel('A').getbbox()
     last = text_img(' '.join(w for _, w in ls[-1]), f, WHITE).getchannel('A').getbbox()
