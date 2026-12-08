@@ -5,7 +5,7 @@ slightly large and twisted, lands with a small overshoot, and casts its shadow a
   0.30       the quote mark (C1)
   0.45-      the quote, line by line ~0.16s apart (C1: lines rise in; C2: each torn strip slaps on)
   in step    C1: as each line with the key phrase arrives, its torn paper patch slaps on and the words turn red
-  after      the name strip slaps on, then the ship logo pops
+  after      the name strip slaps on (the logo is on screen, still, from frame 0)
   to 10.0    the finished card holds; nothing fades out, so the text stays readable to the last frame
 Usage: python3 collage_anim.py <card.json> [--layouts C1,C2] [--formats 4x5,1x1,9x16,16x9]"""
 import os, sys, json, math, subprocess
@@ -76,7 +76,7 @@ class CollageCard:
                 im, xy = R[('hiplain', n)]; c.alpha_composite(with_alpha(im, al * (1 - sw)), (xy[0], xy[1] + dy))
                 im, xy = R[('hi', n)]; c.alpha_composite(with_alpha(im, al * sw), (xy[0], xy[1] + dy))
         if 'name' in R: slap(c, *R['name'], t, self.t_name, d=0.30, twist=-6, big=0.18, out=out)
-        if 'logo' in R: slap(c, *R['logo'], t, self.t_logo, d=0.30, twist=8, big=0.3, out=out)
+        if 'logo' in R: c.alpha_composite(*R['logo'])              # on screen from frame 0, still: the eye stays on the quote
         return c.convert('RGB')
 
 def render(card, path):
