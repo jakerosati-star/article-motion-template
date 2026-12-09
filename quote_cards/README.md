@@ -93,11 +93,13 @@ version. They picked three of five still directions (`explore_promo.py`, X1/X3/X
 All three follow the appeal conventions (`../README.md`). The offer is the headline (no closing period) and starts
 its own line, highlighted. There's an optional short line (`sub`), and no CTA button, stamp or other extra. The 4:5
 keeps its bottom 170px empty. Animation: frame 0 shows the tag, the logo and the first headline line. The offer lands
-with its highlight, then the short line, and the card holds to the end. So far only 4:5 exists (`P*_FMT`); the other
+with its highlight, then the short line, at a slower pace than the quote cards (build done by about 1.2s). Then
+the headline and short line float gently, about 5px up and down, twice per loop. The tag and logo stay still, and
+nothing fades out. So far only 4:5 exists (`P*_FMT`); the other
 sizes get added once a direction is approved.
 
 ```
-{ "headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "Sign up today. It’s on us.",
+{ "headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "Come ride with us.",
   "tag": "JOIN THE BULWARK", "out": "bulwark-plus-trial" }
 ```
 

@@ -34,13 +34,22 @@ class CollageCard:
     def __init__(self, scene, kind):
         self.sway = 1.2; self.kind = kind; self.R = merge_roles(scene); self.W, self.H = scene.size
         self.lines = sorted({r[1] for r in self.R if isinstance(r, tuple)})
-        self.t_line = lambda n: -1.0 if n == 0 else 0.10 + 0.16 * (n - 1)    # line 0 is on screen from frame 0
+        # promo cards (no author) build a little slower, then the copy floats gently; quote cards keep their pace
+        self.promo = kind in collage.PROMO_LAYOUTS
+        self.k = 1.6 if self.promo else 1.0                    # time stretch for the build
+        self.t_line = lambda n: -1.0 if n == 0 else self.k * (0.10 + 0.16 * (n - 1))    # line 0 is on screen from frame 0
         last = self.t_line(max(self.lines)) if self.lines else 0.5
         self.patch_lines = sorted(r[1] for r in self.R if isinstance(r, tuple) and r[0] == 'patch')
-        self.t_pat = lambda n: self.t_line(n) + 0.14            # each patch lands right as its own line arrives
+        self.t_pat = lambda n: self.t_line(n) + 0.14 * self.k   # each patch lands right as its own line arrives
+        self.settle = last + 0.6 * self.k                       # the build is done; the light motion eases in
         self.t_name = last + 0.35
         self.t_logo = self.t_name + 0.2
         rr = np.random.default_rng(3); self.twist = {n: float(rr.uniform(-6, 6)) for n in self.lines}
+
+    def float_(self, t):
+        """promo cards: once built, the copy drifts up and down a few px (2 slow cycles a loop); 0 at frame 0"""
+        if not self.promo: return 0.0
+        return -5.0 * math.sin(TAU * t / (P / 2)) * eoc(ramp(t, self.settle, 1.2))
 
     def frame(self, t):
         R = self.R; c = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 255))
@@ -62,17 +71,17 @@ class CollageCard:
             if self.kind == 'C2':                                   # each torn strip slaps on
                 slap(c, *R[('line', n)], t, t0, d=0.30, twist=self.twist[n], big=0.12, out=o_)
                 continue
-            u = eoc(ramp(t, t0, 0.42))                              # C1: lines rise in
+            u = eoc(ramp(t, t0, 0.42 * self.k))                     # C1: lines rise in
             if u <= 0: continue
-            dy = round(26 * (1 - u)); al = u * o_
+            dy = round(26 * (1 - u) + self.float_(t)); al = u * o_
             if ('patch', n) in R:
-                k = self.patch_lines.index(n)
-                slap(c, *R[('patch', n)], t, self.t_pat(n), d=0.28, twist=5 * (-1) ** k, big=0.2, out=o_)
+                k = self.patch_lines.index(n); im, xy = R[('patch', n)]
+                slap(c, im, (xy[0], xy[1] + round(self.float_(t))), t, self.t_pat(n), d=0.28 * self.k, twist=5 * (-1) ** k, big=0.2, out=o_)
             for kind in ('line',):
                 if (kind, n) in R:
                     im, xy = R[(kind, n)]; c.alpha_composite(with_alpha(im, al), (xy[0], xy[1] + dy))
             if ('hi', n) in R:                                      # white until its paper lands, then black
-                sw = ramp(t, self.t_pat(n) + 0.12, 0.12)
+                sw = ramp(t, self.t_pat(n) + 0.12 * self.k, 0.12 * self.k)
                 im, xy = R[('hiplain', n)]; c.alpha_composite(with_alpha(im, al * (1 - sw)), (xy[0], xy[1] + dy))
                 im, xy = R[('hi', n)]; c.alpha_composite(with_alpha(im, al * sw), (xy[0], xy[1] + dy))
         if 'name' in R: slap(c, *R['name'], t, self.t_name, d=0.30, twist=-6, big=0.18, out=out)
