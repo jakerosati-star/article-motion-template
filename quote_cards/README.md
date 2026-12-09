@@ -110,6 +110,17 @@ nothing fades out. P1 and P3 come in all four sizes (`P1_FMT`,
   "tag": "JOIN THE BULWARK", "out": "bulwark-plus-trial" }
 ```
 
+**Email GIFs** (`cards/bulwark-plus-trial/email/`) are made from the 16:9 videos: 600px wide (the email column), 12fps,
+40 colours (palette from the whole clip, so the brand red and the neon yellow stay true), no dithering, and only the
+changed area of each frame stored. That's about 580KB each. They start on the finished card (2.5s into the video)
+and loop through the build, because desktop Outlook shows only a GIF's first frame:
+
+```
+ffmpeg -ss 2.5 -i X_16x9.mp4 -i X_16x9.mp4 -filter_complex "[1:v]trim=0:2.5,setpts=PTS-STARTPTS[b];[0:v][b]concat=n=2:v=1[v];
+  [v]fps=12,scale=600:-1:flags=lanczos,split[a][c];[a]palettegen=max_colors=40:stats_mode=full[p];
+  [c][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 X_16x9_email.gif
+```
+
 A card with `headline` renders P1 and P3 in all four sizes with both `collage.py` and `collage_anim.py`.
 
 ## Other files and earlier directions (kept for reference, not in use)
