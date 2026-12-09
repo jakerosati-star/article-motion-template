@@ -15,7 +15,7 @@ what was decided, how to make a card, and what is open.
 - **Quote**: Special Gothic **Condensed** (width 75), bold, with more line spacing than default (`lhk=1.22`). A large
   opening quote mark sits top-left, and the closing ” hangs on the last word. Keep the source's punctuation, and end the
   sentence with a period.
-- **Emphasis** (`highlight`): Bulwark-red type on torn white paper patches (`"highlight_color": "ink"` or a hex overrides it per card), with space opened up so a patch never
+- **Emphasis** (`highlight`): Bulwark-red type on torn white paper patches (black type on the brand-red background) (`"highlight_color": "ink"` or a hex overrides it per card), with space opened up so a patch never
   covers neighbouring words. This is used on every background.
 - **Attribution**: `— NAME` on a torn paper strip, in Special Gothic **Semi Expanded** (width 112.5, per the designer:
   complementary type, to avoid the wall-of-text look). It sits right after the quote: the gap from the quote's last
@@ -25,7 +25,8 @@ what was decided, how to make a card, and what is open.
 - **Logo**: the full horizontal Bulwark wordmark (ship + THE BULWARK, never the ship icon alone). It sits bottom-left:
   white, or black on light backgrounds.
 - **Readability is key**: `palette()` picks white or ink quote type per background (WCAG contrast, judged on the
-  pattern). White type on mid-tone backgrounds (Huddled Masses, Breakdown, Overtime) gets a soft dark shadow.
+  pattern). White type on mid-tone backgrounds (Huddled Masses, Breakdown, Overtime) gets a soft dark shadow. The brand-red background
+  is toned down a touch (a little darker and less saturated), and its shadow is lighter.
 
 ### Newsletters → backgrounds
 

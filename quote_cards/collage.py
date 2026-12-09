@@ -15,6 +15,9 @@ rng = np.random.default_rng(7)
 
 def texture(w, h, dark=1.0, kind='bg-darkred'):
     t = Q.backdrop_fill(kind, w, h)
+    if kind == 'bg-red':                                   # the brand red, toned down a touch (a little darker, less hot)
+        a = np.asarray(t.convert('RGB')).astype(np.float32); g = a.mean(2, keepdims=True)
+        t = Image.fromarray(np.clip((g + (a - g) * 0.9) * 0.9, 0, 255).astype(np.uint8))
     if dark < 1: t = Image.fromarray((np.asarray(t).astype(np.float32) * dark).astype(np.uint8))
     return t.convert('RGBA')
 
@@ -182,9 +185,10 @@ NEWSLETTERS = {
 }
 for _k, (_t, _f) in NEWSLETTERS.items(): Q.TEXTURES['nl-' + _k] = os.path.join(NL_DIR, _f)
 
-def hl_colour(cfg):
-    """emphasis type on the torn paper: Bulwark red by default; a card can set "highlight_color" to "ink" or a hex"""
-    v = cfg.get('highlight_color', 'red')
+def hl_colour(cfg, kind=None):
+    """emphasis type on the torn paper: Bulwark red by default, black on the brand-red background (red on red reads
+    weakly); a card can set "highlight_color" to "red", "ink" or a hex"""
+    v = cfg.get('highlight_color', 'ink' if kind == 'bg-red' else 'red')
     if v == 'red': return RED
     if v in ('ink', 'black'): return BLACK
     v = v.lstrip('#'); return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
@@ -203,7 +207,8 @@ def palette(kind, size):
     light = ink_c > white_c
     dark = float(np.median(L)) < 0.03
     mid = (not light) and float(np.median(L)) > 0.06                 # mid-tone: white type gets a soft shadow
-    return dict(halo=((0, 0, 0), 1.6) if mid else None, text=INK if light else WHITE, qmark=(PAPER if dark else (INK if light else BLACK)),
+    hs = 1.0 if kind == 'bg-red' else 1.6                             # a lighter shadow on the brand red
+    return dict(halo=((0, 0, 0), hs) if mid else None, text=INK if light else WHITE, qmark=(PAPER if dark else (INK if light else BLACK)),
                 tag_bg=RED if dark else (INK if not light or True else INK), tag_fg=WHITE, light=light)
 
 def scene(kind, size):
@@ -280,7 +285,7 @@ def C1(cfg, fmt='4x5'):
     words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], lhk=1.22)
     m, mx, my = F['qm']; qmk = Q.qmark(m, P_['qmark']); c.role = 'qmark'; c.alpha_composite(qmk, (mx, my))
     nl_tag(c, cfg, F, P_)
-    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, P_['text'], hl_colour(cfg), seed=11, halo=P_['halo'])
+    lines_with_patches(c, ls, f, F['qx'], F['qtop'], lh, hi, P_['text'], hl_colour(cfg, kind), seed=11, halo=P_['halo'])
     # spacing: quote mark -> first line, and last line -> attribution, measured on the ink
     first = text_img(' '.join(w for _, w in ls[0]), f, WHITE).getchannel('A').getbbox()
     last = text_img(' '.join(w for _, w in ls[-1]), f, WHITE).getchannel('A').getbbox()
