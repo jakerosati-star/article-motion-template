@@ -379,12 +379,45 @@ def promo_headline(c, cfg, x, y, width, start, col, mode, hicol, lhk=1.12):
             cx += text_len(w, f) + sp
     return top + (len(ls) - 1) * lh + asc[3], len(ls)
 
+def substack_wordmark(h, col):
+    """Substack's wordmark with its flag (substack.com/brand, logos/substack-wordmark.png), one colour, h tall"""
+    a = Image.open(os.path.join(HERE, 'logos', 'substack-wordmark.png')).convert('RGBA')
+    a = a.crop(a.getbbox()); a = a.resize((round(a.width * h / a.height), h), Image.LANCZOS)
+    wm = Image.new('RGBA', a.size, tuple(col) + (0,)); wm.putalpha(a.getchannel('A')); return wm
+
 def promo_sub(c, cfg, x, y, size, col, width, n0):
-    if not cfg.get('sub'): return y
-    f = font(700, 75, size)
-    for k, row in enumerate(wrap(cfg['sub'].split(' '), f, width)):
-        im = text_img(' '.join(w for _, w in row), f, col); b = im.getchannel('A').getbbox()
-        c.role = ('line', n0 + k); c.alpha_composite(im, (x, y - b[1])); y += b[3] - b[1] + round(size * .32)
+    """the short line under the headline, followed on the same line by 'Subscribe on [Substack wordmark]' as if it
+    were the next sentence (a reminder that Bulwark+ is a Substack subscription; "substack": false drops it). The
+    wordmark's 'substack' matches the type's ascender height and sits on its baseline. The size eases down (to 75%)
+    to keep it all on one line; past that, 'Subscribe on [logo]' wraps as one unit. Roles ('line', n0 + k)."""
+    def build(sz):
+        f = font(700, 75, sz); sp = round(text_len(' ', f))
+        base = text_img('x', f, col).getchannel('A').getbbox()[3]           # baseline, in text_img's coordinates
+        asc = base - text_img('b', f, col).getchannel('A').getbbox()[1]      # ascender height
+        units = [text_img(w, f, col) for w in cfg.get('sub', '').split()]
+        if cfg.get('substack', True):
+            lab = text_img('Subscribe on', f, col); wm = substack_wordmark(asc, col)
+            lx = round(text_len('Subscribe on', f) + sp * 1.5)               # a little air before the flag
+            u = Image.new('RGBA', (lx + wm.width + 4, max(lab.height, base + 2)), (0, 0, 0, 0))
+            u.alpha_composite(lab); u.alpha_composite(wm, (lx, base - asc)); units.append(u)
+        rows, cur, cw = [], [], 0
+        for u in units:
+            w_ = u.getchannel('A').getbbox()[2]
+            if cur and cw + sp + w_ > width: rows.append(cur); cur, cw = [], 0
+            cur.append(u); cw += (sp if cw else 0) + w_
+        if cur: rows.append(cur)
+        return rows, sp
+    sz = size
+    rows, sp = build(sz)
+    while len(rows) > 1 and sz > size * 0.75: sz -= 1; rows, sp = build(sz)
+    if len(rows) > 1: rows, sp = build(size)
+    for k, row in enumerate(rows):
+        H_ = max(u.height for u in row); W_ = sum(u.getchannel('A').getbbox()[2] for u in row) + sp * (len(row) - 1) + 8
+        line = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); cx = 0
+        for u in row: line.alpha_composite(u, (cx, 0)); cx += u.getchannel('A').getbbox()[2] + sp
+        bb = line.getchannel('A').getbbox()
+        c.role = ('line', n0 + k); c.alpha_composite(line, (x, y - bb[1]))
+        y += bb[3] - bb[1] + round(sz * .32)
     return y
 
 def promo_logo(c, name, h, x, y):
@@ -432,7 +465,6 @@ def P1(cfg, fmt='4x5'):
     xr = F['xr']; lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (CW - xr - lg.width, y + (t.height - lg.height) // 2))
     b, n = promo_headline(c, cfg, x, y + t.height + F['gap'], CW - x - xr, F['hs'], WHITE, 'marker', NEON)
     promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], WHITE, CW - x - xr, n)
-    place_substack(c, cfg, F, WHITE)
     return c
 
 def P2(cfg, fmt='4x5'):
@@ -459,7 +491,6 @@ def P3(cfg, fmt='4x5'):
     w_ = CW - x - F['xr']
     b, n = promo_headline(c, cfg, x, y + t.height + 56, w_, F['hs'], DARK, 'text', RED, lhk=1.04)
     promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], DARK, w_, n)
-    place_substack(c, cfg, F, DARK)
     return c
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------

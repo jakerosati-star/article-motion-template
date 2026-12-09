@@ -92,10 +92,12 @@ version. They picked three of five still directions (`explore_promo.py`, X1/X3/X
 - **P3, light** (X5): an off-white page, ink type with the offer in red, the black-and-red wordmark and a red bar
   along the top.
 
-P1 and P3 carry a **Subscribe on [Substack]** lockup in the lower right. It's Substack's own wordmark with the flag
-(`logos/substack-wordmark.png`, from substack.com/brand), recoloured to one colour: white on P1, ink on P3. It stays
-still from frame 0, like the logo. It reminds readers that Bulwark+ is a Substack subscription, since people write in
-confused about the platform. Set `"substack": false` to drop it.
+P1 and P3 follow the short line with **Subscribe on [Substack]** on the same line, as if it were the next sentence:
+"Come ride with us. Subscribe on [logo]". It's in the same type and colour, using Substack's own wordmark with the
+flag (`logos/substack-wordmark.png`, from substack.com/brand), recoloured to one colour. The wordmark matches the
+type's ascender height and sits on its baseline. The line eases its size down (to 75%) to stay on one line. It reminds
+readers that Bulwark+ is a Substack subscription, since people write in confused about the platform. Set
+`"substack": false` to drop it. (A first version had it as a separate lockup in the lower right.)
 
 All three follow the appeal conventions (`../README.md`). The offer is the headline (no closing period) and starts
 its own line, highlighted. There's an optional short line (`sub`), and no CTA button, stamp or other extra. The 4:5
