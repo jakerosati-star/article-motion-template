@@ -326,7 +326,7 @@ FORMATS = ['4x5', '1x1', '9x16', '16x9']
 #             "tag": "JOIN THE BULWARK"}
 NEON = (0xFF, 0xF2, 0x00)                 # the appeal highlight (article cards)
 DARK = (17, 17, 17)
-PROMO_LAYOUTS = ('P1', 'P2', 'P3')
+PROMO_LAYOUTS = ('P1', 'P3')            # P2 (split) kept for reference; the user dropped it
 
 def promo_tag(txt, size, bgc, fg=WHITE):
     t = text_img(txt, font(800, 75, size), fg); b = t.getchannel('A').getbbox(); px, py = round(size * .42), round(size * .3)
@@ -381,18 +381,30 @@ def promo_logo(c, name, h, x, y):
     lg = ship(h, name); c.role = 'logo'; c.alpha_composite(lg, (x, y)); return lg
 
 # per-format geometry (4:5 only so far; the other sizes are made once a direction is approved)
-P1_FMT = {'4x5': dict(size=(1080, 1350), x=80, y=330, tag=38, logo=62, hs=176, gap=70, sub=58)}
+# x / xr = left / right margins; y = top of the tag row; ly = P3's logo top; hs = headline start size.
+# 9:16 keeps everything inside y 250-1500 and clear of the right 140px.
+P1_FMT = {
+    '4x5':  dict(size=(1080, 1350), x=80, xr=80, y=330, tag=38, logo=62, hs=176, gap=70, sub=58),
+    '1x1':  dict(size=(1080, 1080), x=80, xr=80, y=250, tag=36, logo=58, hs=168, gap=60, sub=54),
+    '9x16': dict(size=(1080, 1920), x=72, xr=160, y=600, tag=38, logo=62, hs=168, gap=70, sub=58),
+    '16x9': dict(size=(1920, 1080), x=140, xr=140, y=250, tag=40, logo=66, hs=200, gap=72, sub=62),
+}
 P2_FMT = {'4x5': dict(size=(1080, 1350), x=80, split=560, logo=330, tag=34, hs=128, sub=44)}
-P3_FMT = {'4x5': dict(size=(1080, 1350), x=80, y=380, tag=36, logo=64, hs=160, sub=54)}
+P3_FMT = {
+    '4x5':  dict(size=(1080, 1350), x=80, xr=80, ly=110, y=380, tag=36, logo=64, hs=160, sub=54),
+    '1x1':  dict(size=(1080, 1080), x=80, xr=80, ly=90, y=300, tag=34, logo=60, hs=156, sub=52),
+    '9x16': dict(size=(1080, 1920), x=72, xr=160, ly=300, y=640, tag=36, logo=64, hs=156, sub=54),
+    '16x9': dict(size=(1920, 1080), x=140, xr=140, ly=90, y=320, tag=38, logo=64, hs=196, sub=60),
+}
 
 def P1(cfg, fmt='4x5'):
     """black appeal: brand black, red tag with the white wordmark at the end of its row, neon-yellow marker"""
     F = P1_FMT[fmt]; CW, CH = F['size']; x, y = F['x'], F['y']
     c = scene('bg-black', F['size'])
     t = promo_tag(cfg.get('tag', 'JOIN THE BULWARK'), F['tag'], RED); c.role = 'nltag'; c.alpha_composite(t, (x, y))
-    lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (CW - x - lg.width, y + (t.height - lg.height) // 2))
-    b, n = promo_headline(c, cfg, x, y + t.height + F['gap'], CW - 2 * x, F['hs'], WHITE, 'marker', NEON)
-    promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], WHITE, CW - 2 * x, n)
+    xr = F['xr']; lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (CW - xr - lg.width, y + (t.height - lg.height) // 2))
+    b, n = promo_headline(c, cfg, x, y + t.height + F['gap'], CW - x - xr, F['hs'], WHITE, 'marker', NEON)
+    promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], WHITE, CW - x - xr, n)
     return c
 
 def P2(cfg, fmt='4x5'):
@@ -414,10 +426,11 @@ def P3(cfg, fmt='4x5'):
     a = np.zeros((CH, CW, 3), np.float32) + np.float32((244, 241, 234)) + np.random.default_rng(1).normal(0, 2.2, (CH, CW, 1))
     c.role = 'bg'; c.alpha_composite(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA'))
     c.alpha_composite(Image.new('RGBA', (CW, 18), RED + (255,)), (0, 0))
-    promo_logo(c, 'Horizontal Logo, Black and Red TRANSPARENT.png', F['logo'], x, 110)
+    promo_logo(c, 'Horizontal Logo, Black and Red TRANSPARENT.png', F['logo'], x, F['ly'])
     t = promo_tag(cfg.get('tag', 'JOIN THE BULWARK'), F['tag'], RED); c.role = 'nltag'; c.alpha_composite(t, (x, y))
-    b, n = promo_headline(c, cfg, x, y + t.height + 56, CW - 2 * x, F['hs'], DARK, 'text', RED, lhk=1.04)
-    promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], DARK, CW - 2 * x, n)
+    w_ = CW - x - F['xr']
+    b, n = promo_headline(c, cfg, x, y + t.height + 56, w_, F['hs'], DARK, 'text', RED, lhk=1.04)
+    promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], DARK, w_, n)
     return c
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
@@ -449,7 +462,7 @@ if __name__ == '__main__':
         except Exception as e:
             print('could not look up the newsletter (%s); using the default red' % e)
     out = os.path.join(base, cfg.get('out', 'card'))
-    fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else (['4x5'] if 'headline' in cfg else FORMATS)
-    for fn in ((P1, P2, P3) if 'headline' in cfg else (C1, C2)):
+    fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else FORMATS
+    for fn in ((P1, P3) if 'headline' in cfg else (C1, C2)):
         for fm in fmts:
             fn(cfg, fm).flatten().convert('RGB').save(f'{out}_{fn.__name__}_{fm}.png'); print('wrote', f'{out}_{fn.__name__}_{fm}.png')

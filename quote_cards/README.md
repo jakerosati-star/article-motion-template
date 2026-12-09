@@ -87,6 +87,7 @@ version. They picked three of five still directions (`explore_promo.py`, X1/X3/X
 - **P1, black appeal** (X1): brand black, a red JOIN THE BULWARK tag with the white wordmark at the end of its row,
   and a neon-yellow marker on the offer (the article cards' appeal look).
 - **P2, split** (X3): a brand-red panel with the big stacked wordmark, a red rule, and the offer on black below.
+  The user dropped it; the code is kept for reference but not rendered (4:5 only).
 - **P3, light** (X5): an off-white page, ink type with the offer in red, the black-and-red wordmark and a red bar
   along the top.
 
@@ -95,15 +96,15 @@ its own line, highlighted. There's an optional short line (`sub`), and no CTA bu
 keeps its bottom 170px empty. Animation: frame 0 shows the tag, the logo and the first headline line. The offer lands
 with its highlight, then the short line, at a slower pace than the quote cards (build done by about 1.2s). Then
 the headline and short line float gently, about 5px up and down, twice per loop. The tag and logo stay still, and
-nothing fades out. So far only 4:5 exists (`P*_FMT`); the other
-sizes get added once a direction is approved.
+nothing fades out. P1 and P3 come in all four sizes (`P1_FMT`,
+`P3_FMT`). The 9:16 keeps everything inside y 250–1500 and clear of the right 140px.
 
 ```
 { "headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "Come ride with us.",
   "tag": "JOIN THE BULWARK", "out": "bulwark-plus-trial" }
 ```
 
-A card with `headline` renders P1–P3 (4:5) with both `collage.py` and `collage_anim.py`.
+A card with `headline` renders P1 and P3 in all four sizes with both `collage.py` and `collage_anim.py`.
 
 ## Other files and earlier directions (kept for reference, not in use)
 

@@ -104,6 +104,6 @@ if __name__ == '__main__':
     arg = lambda k, d: sys.argv[sys.argv.index(k) + 1].split(',') if k in sys.argv else d
     out = os.path.join(base, cfg.get('out', 'card'))
     for L in arg('--layouts', list(collage.PROMO_LAYOUTS) if 'headline' in cfg else ['C1', 'C2']):
-        for fm in arg('--formats', ['4x5'] if 'headline' in cfg else collage.FORMATS):
+        for fm in arg('--formats', collage.FORMATS):
             card = CollageCard(getattr(collage, L)(cfg, fm), L)
             p = f'{out}_{L}_{fm}.mp4'; print('rendering', p, flush=True); render(card, p)
