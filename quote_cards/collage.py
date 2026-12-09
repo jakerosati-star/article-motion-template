@@ -131,14 +131,31 @@ def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0, halo=None):
 
 def ship(h, name='Horizontal Logo, White TRANSPARENT.png'): return Q.logo(name, h)   # full wordmark: ship + THE BULWARK
 
+def wrap_keep(words, hi, f, width):
+    """wrap, but keep a short highlighted phrase (up to 4 words) on one line, so it gets one paper patch"""
+    run = sorted(hi) if hi and len(hi) <= 4 else []
+    lines, cur = [], []
+    for i, w in enumerate(words):
+        test = ' '.join(x for _, x in cur + [(i, w)])
+        if run and i == run[0] and cur:                    # would the whole phrase fit on this line? if not, break now
+            whole = ' '.join(x for _, x in cur) + ' ' + ' '.join(words[j] for j in run)
+            if text_len(whole, f) > width: lines.append(cur); cur = [(i, w)]; continue
+        if cur and text_len(test, f) > width and not (run and run[0] < i <= run[-1]): lines.append(cur); cur = [(i, w)]
+        else: cur.append((i, w))
+    if cur: lines.append(cur)
+    return lines
+
 def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
-    """fit the quote; then avoid a lone word on the last line by easing the size down a little (up to 12%)"""
+    """fit the quote (a short highlight kept on one line); then avoid a lone word on the last line by easing the size
+    down a little (up to 12%)"""
     words, hi = tokens(cfg['quote'], cfg.get('highlight'))
     words = words[:-1] + [words[-1] + '\u201d']          # closing quote mark hangs on the last word
-    f, ls = fit(words, wt, 75, width, max_h, start, lhk)
+    for sz in range(start, 28, -1):
+        f = font(wt, 75, sz); ls = wrap_keep(words, hi, f, width)
+        if len(ls) * round(sz * lhk) <= max_h: break
     s0 = f.size
     while len(ls) > 1 and len(ls[-1]) == 1 and f.size > s0 * 0.88:
-        f = font(wt, 75, f.size - 1); ls = wrap(words, f, width)
+        f = font(wt, 75, f.size - 1); ls = wrap_keep(words, hi, f, width)
     return words, hi, f, ls, round(f.size * lhk)
 
 def load_cut(cfg, scale, extend=0):
@@ -279,8 +296,19 @@ def logo_only(c, F, P_=None):
     name = 'Horizontal Logo, Black TRANSPARENT.png' if P_ and P_.get('light') else 'Horizontal Logo, White TRANSPARENT.png'
     lx, lb, lh = F['logo']; lg = ship(lh, name); c.role = 'logo'; c.alpha_composite(lg, (lx, lb - lg.height))
 
-def C1(cfg, fmt='4x5'):
-    F = C1_FMT[fmt]
+def chin_offset(cfg, F):
+    """how far below the sticker's top edge the chin sits, at this format's scale. The neck is the narrowest row of
+    the silhouette between 45% and 90% of the way down (head above, shoulders below); the chin is just above it."""
+    a = np.asarray(Image.open(os.path.join(HERE, 'cutouts', cfg['headshot'] + '.png')).convert('RGBA'))[..., 3] > 128
+    rows = np.where(a.any(1))[0]; t, b = rows[0], rows[-1]; H_ = b - t
+    w = np.array([(np.flatnonzero(r)[-1] - np.flatnonzero(r)[0]) if r.any() else 0 for r in a])
+    lo, hi = t + int(.45 * H_), t + int(.9 * H_); neck = lo + int(np.argmin(w[lo:hi]))
+    scale = F['st'] * 1000 / max(a.shape)
+    return 26 * 3 + 10 + (neck - t - 0.05 * H_) * scale        # sticker pad (border x3) + shadow blur, then the chin
+
+def C1(cfg, fmt='4x5', _k=1.0):
+    F = dict(C1_FMT[fmt])
+    if _k < 1: F['qs'] = round(F['qs'] * _k); F['qh'] = round(F['qh'] * _k)
     kind = 'nl-' + cfg['newsletter'] if cfg.get('newsletter') else 'bg-red'        # non-newsletter: brand red
     c = scene(kind, F['size']); P_ = palette(kind, F['size'])
     place_sticker(c, cfg, F, 1)
@@ -294,10 +322,21 @@ def C1(cfg, fmt='4x5'):
     gap = (F['qtop'] + first[1]) - (my + qmk.getchannel('A').getbbox()[3])
     q_bottom = F['qtop'] + (len(ls) - 1) * lh + last[3]
     attribution(c, cfg, F, F['qx'], q_bottom, gap, INK, PAPER, 1.5, 3)
-    if 'top' in F:                                    # 9:16: a long quote pushes the name down; keep it off the sticker
+    if 'top' in F:                                    # 9:16: keep the face above the caption overlay and the name off it
         nm = [l for l in c.layers if l[0] == 'name'][-1]; clear = nm[2][1] + nm[1].height + 10
-        for k, (r_, im_, xy_) in enumerate(c.layers):
-            if r_ == 'sticker' and xy_[1] < clear: c.layers[k] = (r_, im_, (xy_[0], clear))
+        chin_max = F.get('chin_max', 1480)
+        y = max(clear, min(F['top'], chin_max - chin_offset(cfg, F)))
+        if y + chin_offset(cfg, F) > chin_max:        # the name is in the way: a slightly smaller photo, right under it
+            pad = 26 * 3 + 10; st_ = F['st'] * (chin_max - y - pad) / (chin_offset(cfg, F) - pad)
+            if st_ < F['st'] * 0.7 and _k > 0.76: return C1(cfg, fmt, round(_k - 0.04, 2))
+            st_ = max(st_, F['st'] * 0.7)
+            G = dict(F, st=st_, extend=round(F.get('extend', 0) * F['st'] / st_))
+            stk, _ = sticker(load_cut(cfg, G['st'], G['extend']), border=26, seed=1)
+            c.layers = [l for l in c.layers if l[0] != 'sticker']
+            c.layers.insert(1, ('sticker', stk.convert('RGBA'), (F['size'][0] - stk.width + F['off'][0], y)))
+        else:
+            for k, (r_, im_, xy_) in enumerate(c.layers):
+                if r_ == 'sticker': c.layers[k] = (r_, im_, (xy_[0], y))
     logo_only(c, F, P_)
     return c
 

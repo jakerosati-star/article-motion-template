@@ -76,6 +76,12 @@ python3 collage.py cards/<slug>/card.json [--formats 4x5]           # stills (C1
 python3 collage_anim.py cards/<slug>/card.json --layouts C1        # animations
 ```
 
+A short highlight (up to 4 words) is kept on one line, so it gets a single paper patch.
+
+In 9:16 the face is kept above the caption overlay: the chin is found from the cut-out's silhouette (the neck is its
+narrowest row) and kept above y 1480. If a long quote pushes the name too low, the photo gets a little smaller (to
+70%) and sits right under the name. Only past that does the quote get smaller.
+
 The 9:16 layouts keep text, logo and face clear of the platform overlays: the top 250px, the bottom 420px and the
 right 140px.
 
