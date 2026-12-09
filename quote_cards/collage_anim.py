@@ -94,7 +94,7 @@ if __name__ == '__main__':
         except Exception as e: print('could not look up the newsletter (%s)' % e)
     arg = lambda k, d: sys.argv[sys.argv.index(k) + 1].split(',') if k in sys.argv else d
     out = os.path.join(base, cfg.get('out', 'card'))
-    for L in arg('--layouts', ['C1', 'C2']):
+    for L in arg('--layouts', ['P1'] if 'headline' in cfg else ['C1', 'C2']):
         for fm in arg('--formats', collage.FORMATS):
             card = CollageCard(getattr(collage, L)(cfg, fm), L)
             p = f'{out}_{L}_{fm}.mp4'; print('rendering', p, flush=True); render(card, p)

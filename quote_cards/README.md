@@ -78,6 +78,26 @@ python3 collage_anim.py cards/<slug>/card.json --layouts C1        # animations
 The 9:16 layouts keep text, logo and face clear of the platform overlays: the top 250px, the bottom 420px and the
 right 140px.
 
+## Promo cards (P1): no author
+
+`collage.py` → `P1(cfg, fmt)`, for offers such as the Bulwark+ 30-day free trial (`cards/bulwark-plus-trial`). It's C1
+on the brand red, adjusted for no author and a bigger message:
+
+- The quote becomes a big **headline** in Condensed 800, given line by line, sized to fill the box. There's no quote
+  mark. The `highlight` phrase goes on torn paper in red, as in C1.
+- The newsletter tag becomes a product **tag** (`BULWARK+`, black box).
+- Where the author sticker sat, a torn-paper **stamp** carries the offer (`badge`: the number huge in red, the words
+  under it in ink). It sways like the sticker in the animation.
+- The name strip becomes the **call to action** (`cta`, Semi Expanded on torn paper). There's an optional `sub` line.
+- The animation follows the same rules: frame 0 shows the tag, the first headline line, the stamp and the logo.
+
+```
+{ "headline": ["Try Bulwark+", "free."], "highlight": "free.", "tag": "BULWARK+", "cta": "SIGN UP TODAY",
+  "badge": ["30", "DAY FREE TRIAL"], "out": "bulwark-plus-trial", "formats": ["4x5", "1x1", "9x16", "16x9"] }
+```
+
+A card with `headline` renders P1 only, with both `collage.py` and `collage_anim.py`.
+
 ## Other files and earlier directions (kept for reference, not in use)
 
 - `quote_card.py` holds the A2/A3/B2 layouts and the `Scene` layer recorder; `anim.py` animates them. A2 (headshot on
