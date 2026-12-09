@@ -80,20 +80,22 @@ right 140px.
 
 ## Promo cards (P1): no author
 
-`collage.py` → `P1(cfg, fmt)`, for offers such as the Bulwark+ 30-day free trial (`cards/bulwark-plus-trial`). It's C1
-on the brand red, adjusted for no author and a bigger message:
+`collage.py` → `P1(cfg, fmt)`, for Bulwark+ offers such as the 30-day free trial (`cards/bulwark-plus-trial`). It's
+the non-newsletter quote card (brand red, Special Gothic, one torn-paper emphasis) set as a clean type layout. It
+follows the article cards' appeal conventions (`../README.md`):
 
-- The quote becomes a big **headline** in Condensed 800, given line by line, sized to fill the box. There's no quote
-  mark. The `highlight` phrase goes on torn paper in red, as in C1.
-- The newsletter tag becomes a product **tag** (`BULWARK+`, black box).
-- Where the author sticker sat, a torn-paper **stamp** carries the offer (`badge`: the number huge in red, the words
-  under it in ink). It sways like the sticker in the animation.
-- The name strip becomes the **call to action** (`cta`, Semi Expanded on torn paper). There's an optional `sub` line.
-- The animation follows the same rules: frame 0 shows the tag, the first headline line, the stamp and the logo.
+- **The offer is the headline**, with no closing period. The offer itself is the `highlight`, in red on torn paper.
+- An optional short line goes under it (`sub`).
+- A **JOIN THE BULWARK** tag (black on the red) has the white wordmark at the right end of its row.
+- There's no CTA button, stamp or other extra. The user rejected a first version with a "30 DAYS FREE" stamp, a CTA
+  strip and drop shadows as cluttered and off-brand.
+- The block is centred in the safe area. The 4:5 keeps its bottom 170px empty for the link bar.
+- Animation: frame 0 shows the tag, the logo and the first headline line. The rest builds on by about 0.6s and
+  holds to the end.
 
 ```
-{ "headline": ["Try Bulwark+", "free."], "highlight": "free.", "tag": "BULWARK+", "cta": "SIGN UP TODAY",
-  "badge": ["30", "DAY FREE TRIAL"], "out": "bulwark-plus-trial", "formats": ["4x5", "1x1", "9x16", "16x9"] }
+{ "headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "Sign up today. It’s on us.",
+  "tag": "JOIN THE BULWARK", "out": "bulwark-plus-trial", "formats": ["4x5", "1x1", "9x16", "16x9"] }
 ```
 
 A card with `headline` renders P1 only, with both `collage.py` and `collage_anim.py`.

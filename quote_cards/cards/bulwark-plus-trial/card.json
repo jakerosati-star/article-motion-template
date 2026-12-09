@@ -1,20 +1,8 @@
 {
-  "headline": [
-    "Try Bulwark+",
-    "free."
-  ],
-  "highlight": "free.",
-  "tag": "BULWARK+",
-  "cta": "SIGN UP TODAY",
-  "badge": [
-    "30",
-    "DAY FREE TRIAL"
-  ],
+  "headline": "Try Bulwark+ free for 30 days",
+  "highlight": "free for 30 days",
+  "sub": "Sign up today. It’s on us.",
+  "tag": "JOIN THE BULWARK",
   "out": "bulwark-plus-trial",
-  "formats": [
-    "4x5",
-    "1x1",
-    "9x16",
-    "16x9"
-  ]
+  "formats": ["4x5", "1x1", "9x16", "16x9"]
 }

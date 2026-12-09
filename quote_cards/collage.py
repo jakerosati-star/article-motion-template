@@ -317,76 +317,56 @@ def C2(cfg, fmt='4x5'):
 FORMATS = ['4x5', '1x1', '9x16', '16x9']
 
 # ---- P1: promo card (no author) -------------------------------------------------------------------------------------
-# C1's look on the brand red, for offers such as the Bulwark+ free trial. The quote becomes a big headline (forced
-# line breaks; the key phrase on torn paper), the name strip becomes the call to action, and where the author sticker
-# sat there is a torn-paper stamp with the offer ("30 / DAYS FREE"), which sways like the sticker in the animation.
-# card.json: {"headline": ["Try Bulwark+", "free for", "30 days."], "highlight": "30 days.", "tag": "BULWARK+",
-#             "sub": "optional line under the headline", "cta": "START YOUR FREE TRIAL", "badge": ["30", "DAYS FREE"]}
-# hl = headline box (x, top, width, max height, start size); badge = (centre x, centre y, width, rotation);
-# cta = gap above the strip (x the headline's) and type size; tag = type size.
+# For Bulwark+ offers (e.g. the 30-day free trial). The non-newsletter quote card (brand red, Special Gothic, one
+# torn-paper emphasis) set as a clean type layout, following the appeal conventions of the article cards: the offer is
+# the headline (no closing period) with the offer itself highlighted; an optional short line under it; a JOIN THE
+# BULWARK tag with the wordmark at the right end of its row; no CTA button, badges or other extras. The block is
+# centred in the safe area; the 4:5 keeps its bottom 170px empty for the platform's link bar.
+# card.json: {"headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "...",
+#             "tag": "JOIN THE BULWARK"}
+# area = (x, top, right, bottom) the copy stays inside; hs = headline start size; sub, tag = type sizes; logo = height
 P1_FMT = {
-    '4x5':  dict(size=(1080, 1350), tag=34, hl=(75, 215, 930, 560, 190), sub=40, cta=(54, 44), badge=(790, 975, 480, -6), logo=(75, 1275, 70)),
-    '1x1':  dict(size=(1080, 1080), tag=32, hl=(70, 180, 640, 470, 170), sub=36, cta=(46, 40), badge=(850, 790, 360, -6), logo=(70, 1016, 58)),
-    '9x16': dict(size=(1080, 1920), tag=36, hl=(64, 330, 920, 600, 190), sub=42, cta=(56, 46), badge=(740, 1260, 420, -6), logo=(64, 1480, 72)),
-    '16x9': dict(size=(1920, 1080), tag=34, hl=(90, 210, 1150, 560, 180), sub=40, cta=(54, 44), badge=(1560, 560, 480, -6), logo=(90, 1010, 66)),
+    '4x5':  dict(size=(1080, 1350), area=(80, 110, 1000, 1180), hs=150, sub=50, tag=34, logo=62),
+    '1x1':  dict(size=(1080, 1080), area=(80, 90, 1000, 990),   hs=136, sub=46, tag=32, logo=58),
+    '9x16': dict(size=(1080, 1920), area=(72, 290, 940, 1480),  hs=150, sub=50, tag=36, logo=64),
+    '16x9': dict(size=(1920, 1080), area=(130, 110, 1790, 970), hs=150, sub=50, tag=34, logo=62),
 }
 
-def headline_lines(cfg, width, max_h, start, lhk):
-    """the headline as given line by line; the largest size where every line fits the width and the block the height"""
-    rows = cfg['headline'] if isinstance(cfg['headline'], list) else [cfg['headline']]
-    words, hi = tokens(' '.join(rows), cfg.get('highlight'))
-    ls, i = [], 0
-    for r_ in rows:
-        n = len(r_.split(' ')); ls.append([(i + k, words[i + k]) for k in range(n)]); i += n
-    for sz in range(start, 30, -2):
-        f = font(800, 75, sz)
-        if max(text_len(' '.join(w for _, w in l), f) for l in ls) <= width and len(ls) * round(sz * lhk) <= max_h: break
-    return words, hi, f, ls, round(f.size * lhk)
-
-def badge(cfg, w, rot, seed=21):
-    """the offer stamp: a torn paper card, the number huge in red and the words under it in ink"""
-    big, small = cfg.get('badge', ['30', 'DAYS FREE'])
-    fs = font(800, ATTR_WD, 10); fs = font(800, ATTR_WD, max(10, round(10 * (w * 0.78) / text_len(small, fs))))
-    ts = text_img(small, fs, INK); bs = ts.getchannel('A').getbbox()
-    fb = font(800, 75, round(w * 0.62)); tb = text_img(big, fb, RED); bb = tb.getchannel('A').getbbox()
-    while bb[2] - bb[0] > w * 0.8:
-        fb = font(800, 75, fb.size - 4); tb = text_img(big, fb, RED); bb = tb.getchannel('A').getbbox()
-    gap = round(w * 0.05); pad = round(w * 0.1)
-    h = (bb[3] - bb[1]) + gap + (bs[3] - bs[1]) + 2 * pad
-    p, pp = paper(w, h, PAPER, rough=max(4, w // 70), seed=seed)
-    y = pp + pad
-    p.alpha_composite(tb, (pp + (w - (bb[2] - bb[0])) // 2 - bb[0], y - bb[1])); y += bb[3] - bb[1] + gap
-    p.alpha_composite(ts, (pp + (w - (bs[2] - bs[0])) // 2 - bs[0], y - bs[1]))
-    p = p.rotate(rot, resample=Image.BICUBIC, expand=True)
-    return shadow(p, blur=12, off=(8, 12), alpha=0.45)[0]
-
 def P1(cfg, fmt='4x5'):
-    F = P1_FMT[fmt]; kind = 'bg-red'
-    c = scene(kind, F['size']); P_ = palette(kind, F['size'])
-    bx, by, bw, br = F['badge']; b = badge(cfg, bw, br)
-    c.role = 'sticker'; c.alpha_composite(b, (round(bx - b.width / 2), round(by - b.height / 2)))
-    x, top, qw, qh, qs = F['hl']
-    if cfg.get('tag'):                                                       # the product tag, where the newsletter tag sits
-        sz = F['tag']; t = text_img(cfg['tag'], font(800, 100, sz), WHITE); tb = t.getchannel('A').getbbox()
-        px, py = round(sz * 0.45), round(sz * 0.32)
-        box = Image.new('RGBA', (tb[2] - tb[0] + 2 * px, tb[3] - tb[1] + 2 * py), BLACK + (255,))
-        box.alpha_composite(t, (px - tb[0], py - tb[1]))
-        c.role = 'nltag'; c.alpha_composite(box, (x, top - box.height - round(sz * 1.3)))
-    words, hi, f, ls, lh = headline_lines(cfg, qw, qh, qs, 1.04)
-    lines_with_patches(c, ls, f, x, top, lh, hi, P_['text'], hl_colour(cfg), seed=11, halo=P_['halo'])
+    F = P1_FMT[fmt]; x0, y0, x1, y1 = F['area']; qw = x1 - x0
+    c = scene('bg-red', F['size'])
+    # headline: the largest size (up to hs) that fits in 3 lines, ending without a lone word
+    words, hi = tokens(cfg['headline'], cfg.get('highlight'))
+    lhk = 1.16                                                              # room for the patch under a descender
+    for sz in range(F['hs'], 40, -2):
+        f = font(800, 75, sz); ls = wrap(words, f, qw - round(sz * 0.6))      # room for the patch's extra spacing
+        if len(ls) <= 3 and not (len(ls) > 1 and len(ls[-1]) == 1): break
+    lh = round(f.size * lhk)
+    first = text_img(' '.join(w for _, w in ls[0]), f, WHITE).getchannel('A').getbbox()
     last = text_img(' '.join(w for _, w in ls[-1]), f, WHITE).getchannel('A').getbbox()
-    y = top + (len(ls) - 1) * lh + last[3]; n = len(ls)
-    if cfg.get('sub'):                                                       # optional smaller line, Semi Expanded
-        fs = font(600, ATTR_WD, F['sub']); y += round(F['sub'] * 0.9)
-        for k, row in enumerate(wrap(cfg['sub'].split(' '), fs, qw)):
-            im = text_img(' '.join(w for _, w in row), fs, WHITE); c.role = ('line', n + k); c.alpha_composite(im, (x, y))
-            y += round(F['sub'] * 1.3)
-        y -= round(F['sub'] * 0.3)
-    if cfg.get('cta'):
-        gap, sz = F['cta']
-        s_, _ = strip(cfg['cta'], sz, fg=INK, bg=PAPER, rot=1.5, seed=3, wt=800, wd=ATTR_WD)
-        c.role = 'name'; c.alpha_composite(s_, (x - 14, y + gap))
-    logo_only(c, F, P_)
+    head_h = (len(ls) - 1) * lh + last[3] - first[1]
+    # the tag
+    tsz = F['tag']; t = text_img(cfg.get('tag', 'JOIN THE BULWARK'), font(800, 75, tsz), WHITE); tb = t.getchannel('A').getbbox()
+    px, py = round(tsz * 0.42), round(tsz * 0.3)
+    tag = Image.new('RGBA', (tb[2] - tb[0] + 2 * px, tb[3] - tb[1] + 2 * py), BLACK + (255,))
+    tag.alpha_composite(t, (px - tb[0], py - tb[1]))
+    gap_t = round(f.size * 0.42)                                             # tag -> headline ink
+    # the short line under the headline
+    subs = []
+    if cfg.get('sub'):
+        fs = font(800, 75, F['sub']); subs = wrap(cfg['sub'].split(' '), fs, qw)
+    gap_s = round(f.size * 0.34); slh = round(F['sub'] * 1.12)
+    sub_h = (len(subs) * slh) if subs else 0
+    total = tag.height + gap_t + head_h + (gap_s + sub_h if subs else 0)
+    y = round(y0 + (y1 - y0 - total) / 2)                                    # the block, centred in the area
+    c.role = 'nltag'; c.alpha_composite(tag, (x0, y))
+    lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (x1 - lg.width, y + (tag.height - lg.height) // 2))
+    top = y + tag.height + gap_t - first[1]
+    lines_with_patches(c, ls, f, x0, top, lh, hi, WHITE, hl_colour(cfg), seed=11, halo=None)
+    y = top + (len(ls) - 1) * lh + last[3] + gap_s
+    for k, row in enumerate(subs):
+        im = text_img(' '.join(w for _, w in row), fs, WHITE); bb = im.getchannel('A').getbbox()
+        c.role = ('line', len(ls) + k); c.alpha_composite(im, (x0, y - (bb[1] if k == 0 else 0) + k * slh))
     return c
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
