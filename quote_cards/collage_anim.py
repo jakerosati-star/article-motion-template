@@ -36,13 +36,13 @@ class CollageCard:
         self.lines = sorted({r[1] for r in self.R if isinstance(r, tuple)})
         # promo cards (no author) build a little slower, then the copy floats gently; quote cards keep their pace
         self.promo = kind in collage.PROMO_LAYOUTS
-        self.k = 1.6 if self.promo else 1.0                    # time stretch for the build
+        self.k = 1.6 if self.promo else 1.3                    # time stretch for the build (quote cards: a tad slower than first made)
         self.t_line = lambda n: -1.0 if n == 0 else self.k * (0.10 + 0.16 * (n - 1))    # line 0 is on screen from frame 0
         last = self.t_line(max(self.lines)) if self.lines else 0.5
         self.patch_lines = sorted(r[1] for r in self.R if isinstance(r, tuple) and r[0] == 'patch')
         self.t_pat = lambda n: self.t_line(n) + 0.14 * self.k   # each patch lands right as its own line arrives
         self.settle = last + 0.6 * self.k                       # the build is done; the light motion eases in
-        self.t_name = last + 0.35
+        self.t_name = last + 0.35 * self.k
         self.t_logo = self.t_name + 0.2
         rr = np.random.default_rng(3); self.twist = {n: float(rr.uniform(-6, 6)) for n in self.lines}
 
@@ -69,7 +69,7 @@ class CollageCard:
         for n in self.lines:
             t0 = self.t_line(n); o_ = 1.0 if n == 0 else out
             if self.kind == 'C2':                                   # each torn strip slaps on
-                slap(c, *R[('line', n)], t, t0, d=0.30, twist=self.twist[n], big=0.12, out=o_)
+                slap(c, *R[('line', n)], t, t0, d=0.30 * self.k, twist=self.twist[n], big=0.12, out=o_)
                 continue
             u = eoc(ramp(t, t0, 0.42 * self.k))                     # C1: lines rise in
             if u <= 0: continue
@@ -84,7 +84,7 @@ class CollageCard:
                 sw = ramp(t, self.t_pat(n) + 0.12 * self.k, 0.12 * self.k)
                 im, xy = R[('hiplain', n)]; c.alpha_composite(with_alpha(im, al * (1 - sw)), (xy[0], xy[1] + dy))
                 im, xy = R[('hi', n)]; c.alpha_composite(with_alpha(im, al * sw), (xy[0], xy[1] + dy))
-        if 'name' in R: slap(c, *R['name'], t, self.t_name, d=0.30, twist=-6, big=0.18, out=out)
+        if 'name' in R: slap(c, *R['name'], t, self.t_name, d=0.30 * self.k, twist=-6, big=0.18, out=out)
         if 'logo' in R: c.alpha_composite(*R['logo'])              # on screen from frame 0, still: the eye stays on the quote
         return c.convert('RGB')
 

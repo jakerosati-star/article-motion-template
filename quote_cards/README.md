@@ -56,8 +56,8 @@ API → section id → section slug → our key). It writes the result into card
 - Frame 0 already shows the sticker, quote mark, title tag, logo and first quote line with its emphasis. **Always start
   with something on screen.**
 - Everything else is "slapped on" like paper: it drops in slightly large and tilted, then lands with a small
-  overshoot. The quote comes in line by line about 0.16s apart, and each emphasis patch lands in sequence with its own
-  line (not after the whole quote). Then the name strip. The logo doesn't animate: it sits still at the bottom from frame 0, so the eye stays on the quote. The build is done by about 1.5s.
+  overshoot. The quote comes in line by line about 0.21s apart, and each emphasis patch lands in sequence with its own
+  line (not after the whole quote). Then the name strip. The logo doesn't animate: it sits still at the bottom from frame 0, so the eye stays on the quote. The build is done by about 2s.
 - The sticker sways gently, two cycles per loop.
 - Nothing fades out at the end: the finished card holds to the last frame (per the user), and the loop restarts at frame 0.
 
