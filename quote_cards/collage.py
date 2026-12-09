@@ -185,10 +185,12 @@ NEWSLETTERS = {
 }
 for _k, (_t, _f) in NEWSLETTERS.items(): Q.TEXTURES['nl-' + _k] = os.path.join(NL_DIR, _f)
 
+RED_BGS = ('bg-red', 'nl-morning-shots', 'nl-hollywood')       # red backgrounds: black emphasis type
+
 def hl_colour(cfg, kind=None):
-    """emphasis type on the torn paper: Bulwark red by default, black on the brand-red background (red on red reads
+    """emphasis type on the torn paper: Bulwark red by default, black on the red backgrounds (red on red reads
     weakly); a card can set "highlight_color" to "red", "ink" or a hex"""
-    v = cfg.get('highlight_color', 'ink' if kind == 'bg-red' else 'red')
+    v = cfg.get('highlight_color', 'ink' if kind in RED_BGS else 'red')
     if v == 'red': return RED
     if v in ('ink', 'black'): return BLACK
     v = v.lstrip('#'); return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
