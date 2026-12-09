@@ -223,7 +223,7 @@ C1_FMT = {
     '4x5':  dict(size=(1080, 1350), st=0.62, off=(70, 150),  qx=75, qtop=240, qw=900, qh=520, qs=92, qm=(280, 56, 20),  name=(60, 1050, 46), logo=(75, 1275, 70)),
     '1x1':  dict(size=(1080, 1080), st=0.50, off=(60, 110),  qx=70, qtop=190, qw=900, qh=440, qs=88, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
     '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=600, qs=98, qm=(240, 56, 250), name=(56, 1290, 44), logo=(64, 1480, 72)),
-    '16x9': dict(size=(1920, 1080), st=0.74, off=(110, 150), qx=90, qtop=230, qw=1180, qh=560, qs=104, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
+    '16x9': dict(size=(1920, 1080), st=0.74, off=(110, 150), qx=90, qtop=230, qw=1130, qh=500, qs=104, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
 }
 C2_FMT = {
     '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=575, qs=72, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(75, 1275, 70)),
@@ -292,6 +292,10 @@ def C1(cfg, fmt='4x5'):
     gap = (F['qtop'] + first[1]) - (my + qmk.getchannel('A').getbbox()[3])
     q_bottom = F['qtop'] + (len(ls) - 1) * lh + last[3]
     attribution(c, cfg, F, F['qx'], q_bottom, gap, INK, PAPER, 1.5, 3)
+    if 'top' in F:                                    # 9:16: a long quote pushes the name down; keep it off the sticker
+        nm = [l for l in c.layers if l[0] == 'name'][-1]; clear = nm[2][1] + nm[1].height + 10
+        for k, (r_, im_, xy_) in enumerate(c.layers):
+            if r_ == 'sticker' and xy_[1] < clear: c.layers[k] = (r_, im_, (xy_[0], clear))
     logo_only(c, F, P_)
     return c
 
