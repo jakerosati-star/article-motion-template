@@ -78,27 +78,30 @@ python3 collage_anim.py cards/<slug>/card.json --layouts C1        # animations
 The 9:16 layouts keep text, logo and face clear of the platform overlays: the top 250px, the bottom 420px and the
 right 140px.
 
-## Promo cards (P1): no author
+## Promo cards (P1, P2, P3): no author
 
-`collage.py` → `P1(cfg, fmt)`, for Bulwark+ offers such as the 30-day free trial (`cards/bulwark-plus-trial`). It's
-the non-newsletter quote card (brand red, Special Gothic, one torn-paper emphasis) set as a clean type layout. It
-follows the article cards' appeal conventions (`../README.md`):
+For Bulwark+ offers such as the 30-day free trial (`cards/bulwark-plus-trial`). The user rejected two earlier tries as
+cluttered and off-brand: a collage with a "30 DAYS FREE" stamp, a CTA strip and drop shadows, and then a plain red
+version. They picked three of five still directions (`explore_promo.py`, X1/X3/X5), now in `collage.py`:
 
-- **The offer is the headline**, with no closing period. The offer itself is the `highlight`, in red on torn paper.
-- An optional short line goes under it (`sub`).
-- A **JOIN THE BULWARK** tag (black on the red) has the white wordmark at the right end of its row.
-- There's no CTA button, stamp or other extra. The user rejected a first version with a "30 DAYS FREE" stamp, a CTA
-  strip and drop shadows as cluttered and off-brand.
-- The block is centred in the safe area. The 4:5 keeps its bottom 170px empty for the link bar.
-- Animation: frame 0 shows the tag, the logo and the first headline line. The rest builds on by about 0.6s and
-  holds to the end.
+- **P1, black appeal** (X1): brand black, a red JOIN THE BULWARK tag with the white wordmark at the end of its row,
+  and a neon-yellow marker on the offer (the article cards' appeal look).
+- **P2, split** (X3): a brand-red panel with the big stacked wordmark, a red rule, and the offer on black below.
+- **P3, light** (X5): an off-white page, ink type with the offer in red, the black-and-red wordmark and a red bar
+  along the top.
+
+All three follow the appeal conventions (`../README.md`). The offer is the headline (no closing period) and starts
+its own line, highlighted. There's an optional short line (`sub`), and no CTA button, stamp or other extra. The 4:5
+keeps its bottom 170px empty. Animation: frame 0 shows the tag, the logo and the first headline line. The offer lands
+with its highlight, then the short line, and the card holds to the end. So far only 4:5 exists (`P*_FMT`); the other
+sizes get added once a direction is approved.
 
 ```
 { "headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "Sign up today. It’s on us.",
-  "tag": "JOIN THE BULWARK", "out": "bulwark-plus-trial", "formats": ["4x5", "1x1", "9x16", "16x9"] }
+  "tag": "JOIN THE BULWARK", "out": "bulwark-plus-trial" }
 ```
 
-A card with `headline` renders P1 only, with both `collage.py` and `collage_anim.py`.
+A card with `headline` renders P1–P3 (4:5) with both `collage.py` and `collage_anim.py`.
 
 ## Other files and earlier directions (kept for reference, not in use)
 

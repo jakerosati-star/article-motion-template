@@ -316,57 +316,108 @@ def C2(cfg, fmt='4x5'):
 
 FORMATS = ['4x5', '1x1', '9x16', '16x9']
 
-# ---- P1: promo card (no author) -------------------------------------------------------------------------------------
-# For Bulwark+ offers (e.g. the 30-day free trial). The non-newsletter quote card (brand red, Special Gothic, one
-# torn-paper emphasis) set as a clean type layout, following the appeal conventions of the article cards: the offer is
-# the headline (no closing period) with the offer itself highlighted; an optional short line under it; a JOIN THE
-# BULWARK tag with the wordmark at the right end of its row; no CTA button, badges or other extras. The block is
-# centred in the safe area; the 4:5 keeps its bottom 170px empty for the platform's link bar.
+# ---- Promo cards (no author): P1 black appeal, P2 split, P3 light -------------------------------------------------
+# For Bulwark+ offers (the 30-day free trial). Chosen by the user from five directions (explore_promo.py X1, X3, X5).
+# All follow the article cards' appeal conventions: the offer is the headline (no closing period) and it starts its
+# own line, highlighted; an optional short line under it; a JOIN THE BULWARK tag; no CTA button, badges or extras.
+# The 4:5 keeps its bottom 170px empty for the link bar. Animation (collage_anim.py): frame 0 shows the tag, the logo
+# and the first headline line; the offer lands with its highlight, then the short line; nothing fades out.
 # card.json: {"headline": "Try Bulwark+ free for 30 days", "highlight": "free for 30 days", "sub": "...",
 #             "tag": "JOIN THE BULWARK"}
-# area = (x, top, right, bottom) the copy stays inside; hs = headline start size; sub, tag = type sizes; logo = height
-P1_FMT = {
-    '4x5':  dict(size=(1080, 1350), area=(80, 110, 1000, 1180), hs=150, sub=50, tag=34, logo=62),
-    '1x1':  dict(size=(1080, 1080), area=(80, 90, 1000, 990),   hs=136, sub=46, tag=32, logo=58),
-    '9x16': dict(size=(1080, 1920), area=(72, 290, 940, 1480),  hs=150, sub=50, tag=36, logo=64),
-    '16x9': dict(size=(1920, 1080), area=(130, 110, 1790, 970), hs=150, sub=50, tag=34, logo=62),
-}
+NEON = (0xFF, 0xF2, 0x00)                 # the appeal highlight (article cards)
+DARK = (17, 17, 17)
+PROMO_LAYOUTS = ('P1', 'P2', 'P3')
+
+def promo_tag(txt, size, bgc, fg=WHITE):
+    t = text_img(txt, font(800, 75, size), fg); b = t.getchannel('A').getbbox(); px, py = round(size * .42), round(size * .3)
+    box = Image.new('RGBA', (b[2] - b[0] + 2 * px, b[3] - b[1] + 2 * py), tuple(bgc) + (255,))
+    box.alpha_composite(t, (px - b[0], py - b[1])); return box
+
+def promo_lines(words, hi, width, start, max_lines=3):
+    """the largest size that fits; the highlight starts its own line, so the offer is never split from its lead-in"""
+    cut = min(hi) if hi else 0
+    for sz in range(start, 30, -2):
+        f = font(800, 75, sz)
+        ls = (wrap(words[:cut], f, width) if cut else []) + [[(i + cut, w) for i, w in l] for l in wrap(words[cut:], f, width)]
+        if len(ls) <= max_lines and not (len(ls) > 1 and len(ls[-1]) == 1): break
+    return f, ls
+
+def promo_headline(c, cfg, x, y, width, start, col, mode, hicol, lhk=1.12):
+    """the headline from ink-top y. mode 'marker': a flat neon box behind the offer, type turning black (appeal
+    style); 'text': the offer's type turns hicol. Roles: ('line', n), ('patch', n), ('hiplain', n), ('hi', n).
+    Returns (ink bottom, number of lines)."""
+    words, hi = tokens(cfg['headline'], cfg.get('highlight'))
+    f, ls = promo_lines(words, hi, width - round(start * .3), start)
+    lh = round(f.size * lhk); sp = text_len(' ', f)
+    asc = text_img('Hx', f, WHITE).getchannel('A').getbbox(); top = y - asc[1]
+    for li, ln in enumerate(ls):
+        ly = top + li * lh; run = [(i, w) for i, w in ln if i in hi]
+        if run and mode == 'marker':
+            x0 = x + sum(text_len(w, f) + sp for i, w in ln[:ln.index(run[0])]); x1 = x0 + text_len(' '.join(w for _, w in run), f)
+            px, py = round(f.size * .12), round(f.size * .06)
+            y0_, y1_ = ly + asc[1] - py, ly + asc[3] + py + round(f.size * .08)
+            m = Image.new('RGBA', (round(x1 - x0 + 2 * px) + 8, round(y1_ - y0_) + 8), (0, 0, 0, 0))
+            ImageDraw.Draw(m).polygon([(0, 4), (m.width - 4, 0), (m.width - 8, m.height - 8), (2, m.height - 5)], fill=tuple(hicol) + (255,))
+            c.role = ('patch', li); c.alpha_composite(m, (round(x0 - px), round(y0_)))
+        cx = x
+        for i, w in ln:
+            if i in hi:
+                c.role = ('hiplain', li); c.alpha_composite(text_img(w, f, col), (round(cx), ly))
+                c.role = ('hi', li); c.alpha_composite(text_img(w, f, BLACK if mode == 'marker' else hicol), (round(cx), ly))
+            else:
+                c.role = ('line', li); c.alpha_composite(text_img(w, f, col), (round(cx), ly))
+            cx += text_len(w, f) + sp
+    return top + (len(ls) - 1) * lh + asc[3], len(ls)
+
+def promo_sub(c, cfg, x, y, size, col, width, n0):
+    if not cfg.get('sub'): return y
+    f = font(700, 75, size)
+    for k, row in enumerate(wrap(cfg['sub'].split(' '), f, width)):
+        im = text_img(' '.join(w for _, w in row), f, col); b = im.getchannel('A').getbbox()
+        c.role = ('line', n0 + k); c.alpha_composite(im, (x, y - b[1])); y += b[3] - b[1] + round(size * .32)
+    return y
+
+def promo_logo(c, name, h, x, y):
+    lg = ship(h, name); c.role = 'logo'; c.alpha_composite(lg, (x, y)); return lg
+
+# per-format geometry (4:5 only so far; the other sizes are made once a direction is approved)
+P1_FMT = {'4x5': dict(size=(1080, 1350), x=80, y=330, tag=38, logo=62, hs=176, gap=70, sub=58)}
+P2_FMT = {'4x5': dict(size=(1080, 1350), x=80, split=560, logo=330, tag=34, hs=128, sub=44)}
+P3_FMT = {'4x5': dict(size=(1080, 1350), x=80, y=380, tag=36, logo=64, hs=160, sub=54)}
 
 def P1(cfg, fmt='4x5'):
-    F = P1_FMT[fmt]; x0, y0, x1, y1 = F['area']; qw = x1 - x0
-    c = scene('bg-red', F['size'])
-    # headline: the largest size (up to hs) that fits in 3 lines, ending without a lone word
-    words, hi = tokens(cfg['headline'], cfg.get('highlight'))
-    lhk = 1.16                                                              # room for the patch under a descender
-    for sz in range(F['hs'], 40, -2):
-        f = font(800, 75, sz); ls = wrap(words, f, qw - round(sz * 0.6))      # room for the patch's extra spacing
-        if len(ls) <= 3 and not (len(ls) > 1 and len(ls[-1]) == 1): break
-    lh = round(f.size * lhk)
-    first = text_img(' '.join(w for _, w in ls[0]), f, WHITE).getchannel('A').getbbox()
-    last = text_img(' '.join(w for _, w in ls[-1]), f, WHITE).getchannel('A').getbbox()
-    head_h = (len(ls) - 1) * lh + last[3] - first[1]
-    # the tag
-    tsz = F['tag']; t = text_img(cfg.get('tag', 'JOIN THE BULWARK'), font(800, 75, tsz), WHITE); tb = t.getchannel('A').getbbox()
-    px, py = round(tsz * 0.42), round(tsz * 0.3)
-    tag = Image.new('RGBA', (tb[2] - tb[0] + 2 * px, tb[3] - tb[1] + 2 * py), BLACK + (255,))
-    tag.alpha_composite(t, (px - tb[0], py - tb[1]))
-    gap_t = round(f.size * 0.42)                                             # tag -> headline ink
-    # the short line under the headline
-    subs = []
-    if cfg.get('sub'):
-        fs = font(800, 75, F['sub']); subs = wrap(cfg['sub'].split(' '), fs, qw)
-    gap_s = round(f.size * 0.34); slh = round(F['sub'] * 1.12)
-    sub_h = (len(subs) * slh) if subs else 0
-    total = tag.height + gap_t + head_h + (gap_s + sub_h if subs else 0)
-    y = round(y0 + (y1 - y0 - total) / 2)                                    # the block, centred in the area
-    c.role = 'nltag'; c.alpha_composite(tag, (x0, y))
-    lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (x1 - lg.width, y + (tag.height - lg.height) // 2))
-    top = y + tag.height + gap_t - first[1]
-    lines_with_patches(c, ls, f, x0, top, lh, hi, WHITE, hl_colour(cfg), seed=11, halo=None)
-    y = top + (len(ls) - 1) * lh + last[3] + gap_s
-    for k, row in enumerate(subs):
-        im = text_img(' '.join(w for _, w in row), fs, WHITE); bb = im.getchannel('A').getbbox()
-        c.role = ('line', len(ls) + k); c.alpha_composite(im, (x0, y - (bb[1] if k == 0 else 0) + k * slh))
+    """black appeal: brand black, red tag with the white wordmark at the end of its row, neon-yellow marker"""
+    F = P1_FMT[fmt]; CW, CH = F['size']; x, y = F['x'], F['y']
+    c = scene('bg-black', F['size'])
+    t = promo_tag(cfg.get('tag', 'JOIN THE BULWARK'), F['tag'], RED); c.role = 'nltag'; c.alpha_composite(t, (x, y))
+    lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (CW - x - lg.width, y + (t.height - lg.height) // 2))
+    b, n = promo_headline(c, cfg, x, y + t.height + F['gap'], CW - 2 * x, F['hs'], WHITE, 'marker', NEON)
+    promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], WHITE, CW - 2 * x, n)
+    return c
+
+def P2(cfg, fmt='4x5'):
+    """split: brand red panel with the big stacked wordmark, a red rule, the offer on black below"""
+    F = P2_FMT[fmt]; CW, CH = F['size']; x, sp = F['x'], F['split']
+    c = scene('bg-black', F['size'])
+    c.role = 'bg'; c.alpha_composite(texture(CW, sp, kind='bg-red'), (0, 0))
+    c.alpha_composite(Image.new('RGBA', (CW, 8), RED + (255,)), (0, sp))
+    lg = ship(F['logo'], 'Stacked Logo, White TRANSPARENT.png'); c.role = 'logo'; c.alpha_composite(lg, ((CW - lg.width) // 2, (sp - lg.height) // 2))
+    t = promo_tag(cfg.get('tag', 'JOIN THE BULWARK'), F['tag'], RED); c.role = 'nltag'; c.alpha_composite(t, (x, sp + 64))
+    b, n = promo_headline(c, cfg, x, sp + 64 + t.height + 44, CW - 2 * x, F['hs'], WHITE, 'marker', NEON)
+    promo_sub(c, cfg, x, b + round(F['sub'] * 0.95), F['sub'], WHITE, CW - 2 * x, n)
+    return c
+
+def P3(cfg, fmt='4x5'):
+    """light: off-white page, ink type, the offer in red, the black-and-red wordmark, a red bar along the top"""
+    F = P3_FMT[fmt]; CW, CH = F['size']; x, y = F['x'], F['y']
+    c = Q.Scene(F['size'], (244, 241, 234))
+    a = np.zeros((CH, CW, 3), np.float32) + np.float32((244, 241, 234)) + np.random.default_rng(1).normal(0, 2.2, (CH, CW, 1))
+    c.role = 'bg'; c.alpha_composite(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGBA'))
+    c.alpha_composite(Image.new('RGBA', (CW, 18), RED + (255,)), (0, 0))
+    promo_logo(c, 'Horizontal Logo, Black and Red TRANSPARENT.png', F['logo'], x, 110)
+    t = promo_tag(cfg.get('tag', 'JOIN THE BULWARK'), F['tag'], RED); c.role = 'nltag'; c.alpha_composite(t, (x, y))
+    b, n = promo_headline(c, cfg, x, y + t.height + 56, CW - 2 * x, F['hs'], DARK, 'text', RED, lhk=1.04)
+    promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], DARK, CW - 2 * x, n)
     return c
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
@@ -398,7 +449,7 @@ if __name__ == '__main__':
         except Exception as e:
             print('could not look up the newsletter (%s); using the default red' % e)
     out = os.path.join(base, cfg.get('out', 'card'))
-    fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else FORMATS
-    for fn in ((P1,) if 'headline' in cfg else (C1, C2)):
+    fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else (['4x5'] if 'headline' in cfg else FORMATS)
+    for fn in ((P1, P2, P3) if 'headline' in cfg else (C1, C2)):
         for fm in fmts:
             fn(cfg, fm).flatten().convert('RGB').save(f'{out}_{fn.__name__}_{fm}.png'); print('wrote', f'{out}_{fn.__name__}_{fm}.png')
