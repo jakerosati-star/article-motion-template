@@ -70,6 +70,8 @@ cards/<slug>/card.json:
   "formats": ["4x5", "1x1", "9x16", "16x9"] }
 ```
 
+Credit Jonathan V. Last as **JVL** (`"author": "JVL"`), the name readers know him by. Other authors use their full name.
+
 ```
 python3 ../cutout.py ../headshots/<slug>.jpg cutouts/<slug>.png    # once per author
 python3 collage.py cards/<slug>/card.json [--formats 4x5]           # stills (C1 and C2)
