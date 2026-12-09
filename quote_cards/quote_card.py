@@ -23,13 +23,17 @@ def logo(name, h, alpha=1.0):
     if alpha < 1: im.putalpha(im.getchannel('A').point(lambda v: int(v * alpha)))
     return im
 
+def _bare(w):
+    """a word for matching the highlight: no punctuation, and no ellipsis glued on with non-breaking spaces"""
+    return w.replace('\u00a0', ' ').strip(' .,;:!?“”"…')
+
 def tokens(quote, highlight):
     q = quote.replace(' . . .', ' . . .').replace('. . . ', '. . . ')
     words = q.split(' ')
     hw = highlight.replace(' . . .', ' . . .').split(' ') if highlight else []
     hi = set()
     for i in range(len(words) - len(hw) + 1):
-        if hw and [w.strip('.,;:!?“”"') for w in words[i:i + len(hw)]] == [w.strip('.,;:!?“”"') for w in hw]:
+        if hw and [_bare(w) for w in words[i:i + len(hw)]] == [_bare(w) for w in hw]:
             hi = set(range(i, i + len(hw))); break
     return words, hi
 

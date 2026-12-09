@@ -144,6 +144,7 @@ def load_cut(cfg, scale, extend=0):
     colour smoothed sideways (repeating a raw row smears every detail into vertical streaks), blended into the photo
     over a band, with fine grain so it matches the photo's texture"""
     c = Image.open(os.path.join(HERE, 'cutouts', cfg['headshot'] + '.png')).convert('RGBA')
+    scale *= 1000 / max(c.size)                           # the layouts are tuned for 1000px headshots; smaller ones scale up
     c = c.crop(c.getbbox())
     if extend:
         e = round(extend / scale); a = np.asarray(c).astype(np.float32)
