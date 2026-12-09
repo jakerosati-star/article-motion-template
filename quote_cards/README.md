@@ -92,6 +92,11 @@ version. They picked three of five still directions (`explore_promo.py`, X1/X3/X
 - **P3, light** (X5): an off-white page, ink type with the offer in red, the black-and-red wordmark and a red bar
   along the top.
 
+P1 and P3 carry a **Subscribe on [Substack]** lockup in the lower right. It's Substack's own wordmark with the flag
+(`logos/substack-wordmark.png`, from substack.com/brand), recoloured to one colour: white on P1, ink on P3. It stays
+still from frame 0, like the logo. It reminds readers that Bulwark+ is a Substack subscription, since people write in
+confused about the platform. Set `"substack": false` to drop it.
+
 All three follow the appeal conventions (`../README.md`). The offer is the headline (no closing period) and starts
 its own line, highlighted. There's an optional short line (`sub`), and no CTA button, stamp or other extra. The 4:5
 keeps its bottom 170px empty. Animation: frame 0 shows the tag, the logo and the first headline line. The offer lands

@@ -394,18 +394,35 @@ def promo_logo(c, name, h, x, y):
 # x / xr = left / right margins; y = top of the tag row; ly = P3's logo top; hs = headline start size.
 # 9:16 keeps everything inside y 250-1500 and clear of the right 140px.
 P1_FMT = {
-    '4x5':  dict(size=(1080, 1350), x=80, xr=80, y=330, tag=38, logo=62, hs=176, gap=70, sub=58),
-    '1x1':  dict(size=(1080, 1080), x=80, xr=80, y=250, tag=36, logo=58, hs=168, gap=60, sub=54),
-    '9x16': dict(size=(1080, 1920), x=72, xr=160, y=600, tag=38, logo=62, hs=168, gap=70, sub=58),
-    '16x9': dict(size=(1920, 1080), x=140, xr=140, y=250, tag=40, logo=66, hs=200, gap=72, sub=62),
+    '4x5':  dict(size=(1080, 1350), x=80, xr=80, y=330, tag=38, logo=62, hs=176, gap=70, sub=58, ss=(1000, 1120, 44)),
+    '1x1':  dict(size=(1080, 1080), x=80, xr=80, y=250, tag=36, logo=58, hs=168, gap=60, sub=54, ss=(1000, 1000, 40)),
+    '9x16': dict(size=(1080, 1920), x=72, xr=160, y=600, tag=38, logo=62, hs=168, gap=70, sub=58, ss=(920, 1460, 46)),
+    '16x9': dict(size=(1920, 1080), x=140, xr=140, y=250, tag=40, logo=66, hs=200, gap=72, sub=62, ss=(1780, 1000, 46)),
 }
 P2_FMT = {'4x5': dict(size=(1080, 1350), x=80, split=560, logo=330, tag=34, hs=128, sub=44)}
 P3_FMT = {
-    '4x5':  dict(size=(1080, 1350), x=80, xr=80, ly=110, y=380, tag=36, logo=64, hs=160, sub=54),
-    '1x1':  dict(size=(1080, 1080), x=80, xr=80, ly=90, y=300, tag=34, logo=60, hs=156, sub=52),
-    '9x16': dict(size=(1080, 1920), x=72, xr=160, ly=300, y=640, tag=36, logo=64, hs=156, sub=54),
-    '16x9': dict(size=(1920, 1080), x=140, xr=140, ly=90, y=320, tag=38, logo=64, hs=196, sub=60),
+    '4x5':  dict(size=(1080, 1350), x=80, xr=80, ly=110, y=380, tag=36, logo=64, hs=160, sub=54, ss=(1000, 1120, 44)),
+    '1x1':  dict(size=(1080, 1080), x=80, xr=80, ly=90, y=300, tag=34, logo=60, hs=156, sub=52, ss=(1000, 1000, 40)),
+    '9x16': dict(size=(1080, 1920), x=72, xr=160, ly=300, y=640, tag=36, logo=64, hs=156, sub=54, ss=(920, 1460, 46)),
+    '16x9': dict(size=(1920, 1080), x=140, xr=140, ly=90, y=320, tag=38, logo=64, hs=196, sub=60, ss=(1780, 1000, 46)),
 }
+
+def substack_lockup(h, col):
+    """'Subscribe on' + the Substack wordmark (flag and name), one colour, h = the wordmark's height. The wordmark is
+    Substack's own (substack.com/brand, logos/substack-wordmark.png), recoloured to one colour for the black-and-white
+    treatment. A reminder that Bulwark+ is a Substack subscription (readers write in confused about the platform)."""
+    a = Image.open(os.path.join(HERE, 'logos', 'substack-wordmark.png')).convert('RGBA')
+    a = a.crop(a.getbbox()); a = a.resize((round(a.width * h / a.height), h), Image.LANCZOS)
+    wm = Image.new('RGBA', a.size, tuple(col) + (0,)); wm.putalpha(a.getchannel('A'))
+    lab = text_img('Subscribe on', font(700, 75, round(h * 0.92)), col); lb = lab.getchannel('A').getbbox()
+    gap = round(h * 0.32); W_ = lb[2] - lb[0] + gap + wm.width; H_ = max(h, lb[3] - lb[1])
+    out = Image.new('RGBA', (W_, H_), (0, 0, 0, 0))
+    out.alpha_composite(lab, (-lb[0], H_ - (lb[3] - lb[1]) - lb[1]))     # the label sits on the wordmark's baseline
+    out.alpha_composite(wm, (W_ - wm.width, H_ - wm.height)); return out
+
+def place_substack(c, cfg, F, col):
+    if not cfg.get('substack', True) or 'ss' not in F: return
+    rx, by, h = F['ss']; lk = substack_lockup(h, col); c.role = 'logo'; c.alpha_composite(lk, (rx - lk.width, by - lk.height))
 
 def P1(cfg, fmt='4x5'):
     """black appeal: brand black, red tag with the white wordmark at the end of its row, neon-yellow marker"""
@@ -415,6 +432,7 @@ def P1(cfg, fmt='4x5'):
     xr = F['xr']; lg = ship(F['logo']); c.role = 'logo'; c.alpha_composite(lg, (CW - xr - lg.width, y + (t.height - lg.height) // 2))
     b, n = promo_headline(c, cfg, x, y + t.height + F['gap'], CW - x - xr, F['hs'], WHITE, 'marker', NEON)
     promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], WHITE, CW - x - xr, n)
+    place_substack(c, cfg, F, WHITE)
     return c
 
 def P2(cfg, fmt='4x5'):
@@ -441,6 +459,7 @@ def P3(cfg, fmt='4x5'):
     w_ = CW - x - F['xr']
     b, n = promo_headline(c, cfg, x, y + t.height + 56, w_, F['hs'], DARK, 'text', RED, lhk=1.04)
     promo_sub(c, cfg, x, b + round(F['sub'] * 1.1), F['sub'], DARK, w_, n)
+    place_substack(c, cfg, F, DARK)
     return c
 
 # ---- C3: the A2 split, but the photo breaks out over a torn edge ------------------------------------------------------
