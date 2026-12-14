@@ -43,25 +43,73 @@ def over(dst, rgba):
 
 
 # ---------------------------------------------------------------- tape entrance
-# Best guess until the Bulwark Daily intro is in hand: the strip is slapped on from the left -
-# a fast left-to-right lay-down wipe while it settles from a slight over-scale and tilt.
-TAPE_DUR = 0.30
-def tape_state(t):
-    """t = seconds since this tape started. returns (reveal 0..1, scale, rot, alpha)."""
-    p = t / TAPE_DUR
-    if p <= 0: return 0.0, 1.0, 0.0, 0.0
-    reveal = ease_out_cubic(p * 1.15)
-    k = ease_out_back(p, 2.2)
-    scale = 1.10 - 0.10 * k
-    rot = -3.5 * (1 - k)
-    return reveal, scale, rot, 1.0
+# Matches the Bulwark Daily intro: a stop-motion sticker. It arrives as its see-through, mirrored
+# back side, flips face-up with its far end still folded back (mirrored flap, tilted), the flap
+# unfolds, and it snaps flat in a couple of jittery steps. Animated "on twos" (15 steps/s).
+STEP = 1 / 15.
+TAPE_DUR = 0.53
+def q(t): return math.floor(t / STEP + 1e-6) * STEP
 
 
-def text_state(t, dur=0.26):
-    p = t / dur
-    if p <= 0: return 0.0, 1.0
-    k = ease_out_back(p, 1.6)
-    return clamp01(p * 3.0), 1.22 - 0.22 * k
+def backside(rgba, cx, W, H, alpha=0.5, whiten=0.45):
+    m = warp_layer(rgba, np.float32([[-1, 0, 2 * cx], [0, 1, 0]]), W, H)
+    m[..., :3] = m[..., :3] * (1 - whiten) + 235 * whiten
+    m[..., 3] *= alpha
+    return m
+
+
+def draw_tape(img, el, dt, W, H):
+    if dt < 0: return img
+    t = q(dt)
+    rgba = el['rgba']; x0, x1, cy = el['x0'], el['x1'], el['cy']; w = x1 - x0; cx = (x0 + x1) / 2
+    xs = np.arange(W)[None]
+    if t < 0.14:                      # back side, drifting in from lower-left
+        k = t / 0.14
+        layer = backside(rgba, cx, W, H, 0.42 + 0.2 * k)
+        M = affine_about(cx, cy, 1.05, -7 + 3 * k, -46 * (1 - k) - 10, 30 * (1 - k) + 8)
+        return over(img, warp_layer(layer, M, W, H))
+    if t < 0.36:                      # face-up, end folded back and lifting flat
+        k = (t - 0.14) / 0.22
+        xf = x0 + w * (0.58 + 0.42 * k)
+        rot = -3.0 * (1 - k) - 0.8
+        front = rgba.copy(); front[..., 3] *= (xs < xf)
+        seg = rgba.copy(); seg[..., 3] *= (xs >= xf)
+        flap = backside(seg, (xf + x1) / 2, W, H, 0.9, 0.35)
+        Mt = affine_about(cx, cy, 1.02 - 0.02 * k, rot, -6 * (1 - k), 4 * (1 - k))
+        img = over(img, warp_layer(front, Mt, W, H))
+        if xf < x1 - 2:
+            Mf = affine_about(xf, cy, 1.0, 16 * (1 - k) + 3, 0, -6 * (1 - k))
+            Mf = (np.vstack([Mt, [0, 0, 1]]) @ np.vstack([Mf, [0, 0, 1]]))[:2]
+            img = over(img, warp_layer(flap, Mf, W, H))
+        return img
+    if t < TAPE_DUR:                  # snap flat: two little jolts
+        j = [(1.2, -2, 1), (-0.5, 1, 0), (0.2, 0, 0)][min(2, int((t - 0.36) / STEP))]
+        return over(img, warp_layer(rgba, affine_about(cx, cy, 1.0, j[0], j[1], j[2]), W, H))
+    return over(img, rgba)
+
+
+def letter_cuts(alpha):
+    """x positions splitting a line of type into letters (gaps in column coverage)."""
+    col = alpha.max(0) > 0.12
+    xs = np.nonzero(col)[0]
+    if not len(xs): return [], 0, 0
+    cuts = []
+    lab, n = ndi.label(col)
+    for k in range(1, n + 1):
+        c = np.nonzero(lab == k)[0]; cuts.append(c.max() + 1)
+    return cuts, xs.min(), xs.max() + 1
+
+
+LETTERS_PER_SEC = 42
+def draw_text(img, el, dt, W, H):
+    if dt < 0: return img
+    t = q(dt)
+    cuts = el['cuts']
+    n = int(t * LETTERS_PER_SEC) + 1
+    if n >= len(cuts): return over(img, el['rgba'])
+    xe = cuts[n - 1]
+    rgba = el['rgba'].copy(); rgba[..., 3] *= (np.arange(W)[None] < xe)
+    return over(img, rgba)
 
 
 # ---------------------------------------------------------------- layer prep
@@ -85,7 +133,7 @@ def build_layers(version, size, photo):
     lay = {'W': W, 'H': H, 'flat': f, 'o': o}
     # tapes: flat pixels inside tape mask, white text knocked out + inpainted (text animates separately)
     tapes = []
-    wmask = (o['white'] > 0.08).astype(np.uint8)
+    white_left = o['white'].copy()
     for kind, regs in (('red', o['red_tape']), ('yellow', o['yel_tape'])):
         for j, r in enumerate(regs):
             m = ndi.binary_dilation(r['mask'], iterations=1)
@@ -101,8 +149,14 @@ def build_layers(version, size, photo):
                     if tch: m[t0_:int(t0_ + th) + 1, x] = True
             rgb = f.copy()
             if kind == 'red':
-                hole = (cv2.dilate(wmask, np.ones((5, 5))) > 0) & m
-                rgb = cv2.inpaint(np.clip(f, 0, 255).astype(np.uint8), hole.astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)
+                # the white type printed on this sticker travels with it
+                ys_, xs_ = np.nonzero(r['mask'])
+                hull = cv2.convexHull(np.c_[xs_, ys_].astype(np.int32))
+                zone = np.zeros((H, W), np.uint8); cv2.fillConvexPoly(zone, hull, 1)
+                zone = ndi.binary_dilation(zone > 0, iterations=7)
+                on = o['white'] * zone
+                m = m | (on > 0.05)
+                white_left[zone] = 0
             if kind == 'yellow':
                 # black type that overhangs the tape's lower edge: give it tape underneath so it never
                 # reads as clipped while the tape is on its own
@@ -120,12 +174,13 @@ def build_layers(version, size, photo):
                           'cx': (x0 + x1) / 2, 'cy': (y0 + y1) / 2, 'x0': x0, 'x1': x1})
     lay['tapes'] = tapes
     # white type: one layer per line (logo ends up as its own "line")
-    lines = white_lines(o['white'])
+    lines = white_lines(white_left)
     for ln in lines:
         rgba = np.zeros((H, W, 4), np.float32); rgba[..., :3] = 255; rgba[..., 3] = ln['alpha']
         ln['rgba'] = rgba
         y0, y1, x0, x1 = ln['box']; ln['cx'] = (x0 + x1) / 2; ln['cy'] = (y0 + y1) / 2
         ln['is_logo'] = (y1 - y0) < 110 and (x1 - x0) < 140
+        ln['cuts'] = letter_cuts(ln['alpha'])[0]
     lay['lines'] = lines
     if photo:
         lay['faces'] = L.faces(o)
@@ -152,17 +207,17 @@ def schedule(lay, photo):
         above = [l for l in lines if l['box'][1] <= btop + 5]
         below = [l for l in lines if l['box'][0] >= bbot - 5]
         for i, l in enumerate(sorted(above, key=lambda l: l['cy'])):
-            ev.append(('text', l, -0.12 + 0.12 * i))
-        t_head = -0.12 + 0.12 * len(above)
-        for tp in tapes:
-            if tp['cy'] < btop: ev.append(('tape', tp, t_head + 0.22))
-        lay['band_t0'] = 0.30
-        t = 1.05
+            ev.append(('text', l, -0.05 + 0.16 * i))
+        t_head = -0.05 + 0.16 * len(above)
+        for i, tp in enumerate([tp for tp in tapes if tp['cy'] < btop]):
+            ev.append(('tape', tp, t_head + 0.05 + 0.15 * i))
+        lay['band_t0'] = 0.35
+        t = 1.15
         items = [('text', l) for l in below if not l['is_logo']] + [('tape', tp) for tp in tapes if tp['cy'] > bbot]
         items.sort(key=lambda it: (it[1]['cy'], 0 if it[0] == 'text' else 1))
         for kind, el in items:
             # white text sitting on a red tape: text first, tape slaps in behind it
-            ev.append((kind, el, t)); t += 0.16 if kind == 'text' else 0.22
+            ev.append((kind, el, t)); t += 0.2
         logos = [l for l in lines if l['is_logo']]
         for l in logos: ev.append(('logo', l, t + 0.05))
     else:
@@ -170,10 +225,10 @@ def schedule(lay, photo):
         red = [tp for tp in tapes if tp['kind'] == 'red']
         small = [l for l in body if (l['box'][1] - l['box'][0]) < 60]   # sub-line
         big = [l for l in body if all(l is not q for q in small)]
-        t = -0.12
-        for l in big: ev.append(('text', l, t)); t += 0.13
-        t += 0.12
-        for tp in red: ev.append(('tape', tp, t)); t += 0.25
+        t = -0.05
+        for l in big: ev.append(('text', l, t)); t += 0.2
+        t += 0.05
+        for tp in red: ev.append(('tape', tp, t)); t += 0.3
         for l in small: ev.append(('text', l, t + 0.05)); t += 0.12
         for l in [l for l in lines if l['is_logo']]: ev.append(('logo', l, t + 0.1))
     return ev
@@ -276,22 +331,11 @@ def frame(lay, ev, t, fi, treatment, photo, rng, grain):
     for kind, el, ts in sorted(ev, key=lambda e: {'tape': 0, 'text': 1, 'logo': 2}[e[0]]):
         dt = t - ts
         if kind == 'tape':
-            reveal, sc, rot, al = tape_state(dt)
-            if al <= 0: continue
-            rgba = el['rgba'].copy()
-            x0, x1 = el['x0'], el['x1']
-            edge = x0 - 20 + (x1 - x0 + 40) * reveal
-            ramp = np.clip((edge - np.arange(W)) / 14.0, 0, 1)[None]
-            rgba[..., 3] *= ramp
-            M = affine_about(el['x0'], el['cy'], sc, rot)
-            img = over(img, warp_layer(rgba, M, W, H))
+            img = draw_tape(img, el, dt, W, H)
         elif kind == 'text':
-            al, sc = text_state(dt)
-            if al <= 0: continue
-            rgba = el['rgba'].copy(); rgba[..., 3] *= al
-            img = over(img, warp_layer(rgba, affine_about(el['cx'], el['cy'], sc), W, H))
+            img = draw_text(img, el, dt, W, H)
         else:
-            p = clamp01(dt / 0.35)
+            p = clamp01(q(max(dt, 0)) / 0.3) if dt >= 0 else 0
             if p <= 0: continue
             rgba = el['rgba'].copy(); rgba[..., 3] *= ease_out_cubic(p)
             img = over(img, warp_layer(rgba, affine_about(el['cx'], el['cy'], 0.85 + 0.15 * ease_out_back(p)), W, H))
