@@ -292,7 +292,81 @@ def face_strips(lay, t, treatment, rng):
             edge = np.clip(cv2.GaussianBlur(edge, (0, 0), 1.2) * 2.5, 0, 1) * (1 - p) * 0.8
             canvas[..., :3] = canvas[..., :3] * (1 - edge[..., None]) + 235 * edge[..., None]
             canvas[..., 3] = np.maximum(canvas[..., 3], edge)
+    if treatment == 'R':
+        canvas = rip_cover(lay, canvas, t)
     return canvas, shadow
+
+
+# ---------------------------------------------------------------- rip reveal
+RIP_T0, RIP_DUR = 0.45, 0.42
+def _noise1d(n, seed, scale, amp):
+    r = np.random.default_rng(seed)
+    k = r.normal(0, 1, n // scale + 3)
+    x = np.interp(np.arange(n) / scale, np.arange(len(k)), k)
+    x += 0.10 * cv2.GaussianBlur(r.normal(0, 1, (n, 1)).astype(np.float32), (0, 0), 1.0).ravel() * 3   # fine fibre jitter
+    return x * amp
+
+
+def rip_cover(lay, faces, t):
+    """Faces sit under black paper; the band of paper is torn off left->right, peeling up and away."""
+    W, H = lay['W'], lay['H']
+    band = lay['band'].astype(np.float32)
+    top, bot = lay['o']['band_top'], lay['o']['band_bot']
+    ys = np.arange(H)[:, None]; xs = np.arange(W)[None]
+    mid = float(np.median((top + bot) / 2))
+    if 'rip_tex' not in lay:
+        g = np.random.default_rng(3).normal(0, 1, (H, W)).astype(np.float32)
+        lay['rip_tex'] = np.zeros((H, W), np.float32)                  # same black as the page (grain added later)
+        lay['rip_back'] = 24 + 6 * cv2.GaussianBlur(g, (0, 0), 1.2)    # back of the paper, a touch lighter
+        lay['rip_front'] = _noise1d(H, 11, 14, 14) + (np.arange(H) - H / 2) * 0.35   # jagged, slanted tear front
+    tex = lay['rip_tex']
+    tt = q(t - RIP_T0) if t >= RIP_T0 else -1
+    p = clamp01(tt / RIP_DUR) if tt >= 0 else 0.0
+    p = p ** 1.6                                     # the tear accelerates once it gets going
+    span = W * 1.35
+    xp = -0.15 * W + span * p + lay['rip_front'][:, None]        # tear front per row
+    remain = band * (xs >= xp)                       # paper still covering the faces
+    removed = band * (xs < xp)
+    out = faces.copy()
+    # remaining paper over the faces
+    paper = np.zeros((H, W, 4), np.float32)
+    paper[..., :3] = tex[..., None]; paper[..., 3] = remain
+    out[..., :3] = out[..., :3] * (1 - remain[..., None]) + paper[..., :3] * remain[..., None]
+    out[..., 3] = np.maximum(out[..., 3] * (1 - remain) + remain, out[..., 3])
+    if p <= 0:
+        return out
+    # white paper core showing along freshly torn edges (tear front + band edges already ripped),
+    # fading out once the tear is done so the final frame matches the design
+    fade = 1 - clamp01((tt - RIP_DUR) / 0.35) if tt >= 0 else 1
+    if fade > 0:
+        if 'rip_w' not in lay:
+            lay['rip_w'] = np.clip(3.5 + _noise1d(H, 21, 6, 1.6), 1.5, 7)[:, None]
+        inner = ndi.binary_erosion(band > 0, iterations=2)
+        fib_front = ((xs >= xp) & (xs < xp + lay['rip_w'])).astype(np.float32) * inner
+        rim = np.abs(cv2.Sobel(band, cv2.CV_32F, 0, 1, ksize=3)) * (xs < xp)
+        fib = np.clip(cv2.GaussianBlur(fib_front + rim * 0.5, (0, 0), 0.8) * 1.2, 0, 0.9) * fade
+        out[..., :3] = out[..., :3] * (1 - fib[..., None]) + 225 * fib[..., None]
+        out[..., 3] = np.maximum(out[..., 3], fib)
+    # the torn-off piece peels up behind the tear front: the further behind the front, the higher it has
+    # lifted, so it reads as a strip being ripped back and away (shown from its slightly lighter back)
+    if tt < RIP_DUR + 4 * STEP:
+        k = clamp01((tt - RIP_DUR) / (4 * STEP)) if tt > RIP_DUR else 0
+        xf = xp.mean()
+        behind = np.clip(xf - xs, 0, None)                       # distance behind the front
+        lift = behind * 0.85 + 900 * k ** 1.5                    # pixels lifted (up)
+        side = behind * 0.10                                     # and drawn back toward the tear a little
+        mx = np.broadcast_to(xs + side, (H, W)).astype(np.float32)
+        my = (ys + lift).astype(np.float32)
+        flap_a = cv2.remap(removed, mx, my, cv2.INTER_LINEAR, borderValue=0)
+        col = cv2.remap(lay['rip_back'], mx, my, cv2.INTER_LINEAR, borderValue=0)
+        edge = np.clip(cv2.GaussianBlur(cv2.dilate(np.abs(cv2.Laplacian(flap_a, cv2.CV_32F)), np.ones((3, 3))), (0, 0), 1.0) * 1.6, 0, 0.85)
+        colr = col * (1 - edge) + 220 * edge
+        sh = cv2.GaussianBlur(flap_a, (0, 0), 16) * 0.65
+        sh = np.roll(np.roll(sh, 22, 0), 8, 1)
+        out[..., :3] *= (1 - sh[..., None] * out[..., 3:4])
+        out[..., :3] = out[..., :3] * (1 - flap_a[..., None]) + colr[..., None] * flap_a[..., None]
+        out[..., 3] = np.maximum(out[..., 3], flap_a)
+    return out
 
 
 def photocopy(rgb, band_alpha, t, fi, rng):
