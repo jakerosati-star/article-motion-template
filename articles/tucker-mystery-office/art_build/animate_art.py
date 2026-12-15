@@ -3,7 +3,7 @@ lens lands on Tucker (inside the first second), searches a beat, and drifts home
 is over the group, it shows them enlarged 1.35x (white paper lens elsewhere). When the lens lands, the group cut-out
 jolts up like startled paper (shadow lengthens) and settles. Cut-outs are moved rigidly, never warped.
 Masks: colour threshold (not-yellow) per cut-out; drop shadow re-drawn at the measured (7,7) offset.
-Run from art_build/. Writes ../art_loop.mp4"""
+Run from art_build/. Writes ../art_loop.mp4 (arg 9x16: ../art_loop_9x16.mp4, shifted 150px left)"""
 import math, subprocess, sys
 import numpy as np, cv2
 from PIL import Image
@@ -109,7 +109,12 @@ if __name__ == '__main__':
         Image.fromarray(np.vstack([np.hstack(fr[:2]), np.hstack(fr[2:4])])).resize((1920, 1080)).save(S + 'tc_test.png')
         Image.fromarray(np.clip(PLATE, 0, 255).astype(np.uint8)).resize((960, 540)).save(S + 'tc_plate.png')
         sys.exit()
+    SHIFT = 150 if len(sys.argv) > 1 and sys.argv[1] == '9x16' else 0   # 9x16: slide art left so the trio clears the right-side buttons
+    out = '../art_loop_9x16.mp4' if SHIFT else '../art_loop.mp4'
+    def shifted(f):
+        if not SHIFT: return f
+        return np.concatenate([f[:, SHIFT:], PLATE[:, W - SHIFT:][:, ::-1]], 1)
     enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-                            '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '../art_loop.mp4'], stdin=subprocess.PIPE)
-    for i in range(N): enc.stdin.write(np.clip(frame(i / FPS), 0, 255).astype(np.uint8).tobytes())
+                            '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', out], stdin=subprocess.PIPE)
+    for i in range(N): enc.stdin.write(np.clip(shifted(frame(i / FPS)), 0, 255).astype(np.uint8).tobytes())
     enc.stdin.close(); enc.wait()

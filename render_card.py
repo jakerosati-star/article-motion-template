@@ -360,7 +360,7 @@ def render(cfg, base, fmt, out_path, preview=False):
         still = Image.open(os.path.join(base, cfg['art_still'])).convert('RGB').resize((aw, ah), Image.LANCZOS)
         P = 10.0; N = 1
     else:
-        art_path = os.path.join(base, cfg['art_loop'])
+        art_path = os.path.join(base, cfg.get(f'art_loop_{fmt}', cfg['art_loop']))   # optional per-format reframed loop
         P = probe_duration(art_path); N = int(round(P * FPS))
     E = P - 10.0   # timings below were designed on a 10s loop; outro is anchored to the loop end
     if cfg.get('outro') is False: E = 1e9   # text stays on screen through the end of the loop
