@@ -1,0 +1,18 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "Republicans Are Making the Case for Medicare for All",
+  "authors": [
+    {
+      "name": "JONATHAN COHN"
+    }
+  ],
+  "accent": "#E4002B",
+  "output_prefix": "out/republicans-m4a",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}
