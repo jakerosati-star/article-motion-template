@@ -1,0 +1,18 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "How to Tell Dems Are Taking Medicare for All Seriously",
+  "authors": [
+    {
+      "name": "JONATHAN COHN"
+    }
+  ],
+  "accent": "#E4002B",
+  "output_prefix": "out/medicare-for-all",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}
