@@ -2,7 +2,7 @@
 Right panel ("ARREST ICE") punch-zooms at 0.15s (big) and every 2.5s after (smaller): a hard 2-frame jolt in toward
 the eyes, rigid camera shake on twos, then it eases back; on each hit the glowing eyes flare (bloom + star rays).
 The panel moves as one rigid image (no warping); punches decay out before 10s and the drift is a cosine, so the loop
-is seamless. Run from art_build/. Writes ../art_loop.mp4"""
+is seamless. Run from art_build/. Writes ../art_loop.mp4 (arg 9x16: ../art_loop_9x16.mp4, art at 88% bottom-left on black)"""
 import math, subprocess, sys
 import numpy as np, cv2
 from PIL import Image
@@ -69,7 +69,13 @@ if __name__ == '__main__':
         print('seam', np.abs(fr[0].astype(float) - fr[-1]).max(), 'static err', np.abs(fr[0].astype(float) - art).mean())
         Image.fromarray(np.vstack([np.hstack(fr[:2]), np.hstack(fr[2:4])])).resize((1920, 1080)).save(S + 'ai_test.png')
         sys.exit()
+    S9 = len(sys.argv) > 1 and sys.argv[1] == '9x16'   # 9x16: art scaled to 88%, bottom-left, so ARREST ICE clears the right-side buttons
+    out = '../art_loop_9x16.mp4' if S9 else '../art_loop.mp4'
+    def fit(f):
+        if not S9: return f
+        k = 0.88; w, h = round(W * k), round(H * k)
+        c = np.zeros_like(f); c[H - h:, :w] = cv2.resize(f, (w, h), interpolation=cv2.INTER_AREA); return c
     enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-                            '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '../art_loop.mp4'], stdin=subprocess.PIPE)
-    for i in range(N): enc.stdin.write(np.clip(frame_i(i), 0, 255).astype(np.uint8).tobytes())
+                            '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', out], stdin=subprocess.PIPE)
+    for i in range(N): enc.stdin.write(np.clip(fit(frame_i(i)), 0, 255).astype(np.uint8).tobytes())
     enc.stdin.close(); enc.wait()
