@@ -1,7 +1,6 @@
-"""Medicare for All art: the giant pill spins slowly in Trump's hands (only the score line turns: the disc, its
-shading and Trump's fingers stay put), a white glint sweeps across the pill at 0.1s and 5.1s, and the blurred
-hospital hallway drifts behind the two cut-out figures. One full turn per loop (the score line's highlight
-side would flip after a half turn), so the loop is seamless.
+"""Medicare for All art: a white glint sweeps across the giant pill at 0.1s and 5.1s and finishes in a star
+sparkle on its rim, and the blurred hospital hallway drifts behind the two cut-out figures (push-in, one cycle
+per loop, so the loop is seamless). The pill itself doesn't move.
 Masks: people = rembg u2net_human_seg (includes the hands over the pill); pill = isnet foreground minus people.
 Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess, sys
@@ -80,6 +79,25 @@ def glint(t):
     return np.clip(out, 0, 1) * PILL
 
 
+def _rim(cu, cv_):
+    return (float(ecx + A_c2i[0, 0] * cu * R + A_c2i[0, 1] * cv_ * R), float(ecy + A_c2i[1, 0] * cu * R + A_c2i[1, 1] * cv_ * R))
+# where the glint leaves the disc (upper right), plus a smaller answering twinkle lower left
+SPARKS = [(_rim(0.62, -0.62), 0.55, 1.0), (_rim(-0.55, 0.60), 0.75, 0.55)]
+
+
+def sparkle(t):
+    from PIL import ImageDraw
+    lay = Image.new('L', (W * 2, H * 2), 0); d = ImageDraw.Draw(lay); hit = False
+    for t0 in (0.1, 5.1):
+        for (x, y), dt, k in SPARKS:
+            q_ = (t - t0 - dt) / 0.6
+            if not 0 <= q_ < 1: continue
+            s_ = math.sin(math.pi * q_) * 46 * k; w = max(1.5, s_ * 0.12); cx, cy = x * 2, y * 2; hit = True
+            d.polygon([(cx, cy - 2 * s_), (cx + w, cy - w), (cx + 2 * s_, cy), (cx + w, cy + w), (cx, cy + 2 * s_),
+                       (cx - w, cy + w), (cx - 2 * s_, cy), (cx - w, cy - w)], fill=255)
+    return np.asarray(lay.resize((W, H), Image.LANCZOS)).astype(np.float32) / 255 if hit else None
+
+
 def frame(t):
     # hallway: slow push + drift, one full cycle per loop
     e = 0.5 - 0.5 * math.cos(TAU * t / P)
@@ -87,13 +105,12 @@ def frame(t):
     Mz = np.float32([[z, 0, (1 - z) * 980 - 18 * e], [0, z, (1 - z) * 520]])
     bg = cv2.warpAffine(BG, Mz, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
     f = bg * (1 - FGA) + art * FGA
-    # pill: base + spun score line (one full turn per loop, so the seam is invisible)
-    ang = TAU * t / P
-    face = base + spun_detail(ang)
-    f = f * (1 - PILL[..., None]) + face * PILL[..., None]
     g = glint(t)
     if g.any():
         f = 255 - (255 - f) * (1 - 0.9 * g[..., None])
+    sp = sparkle(t)
+    if sp is not None:
+        f = 255 - (255 - f) * (1 - np.clip(sp + cv2.GaussianBlur(sp, (0, 0), 7) * 0.9, 0, 1)[..., None] * np.array([1, 0.98, 0.92], np.float32))
     return f
 
 
