@@ -202,3 +202,14 @@ Short headlines that fit on one line are enlarged, up to 1.5×. When the text bl
 ## Requirements
 
 `ffmpeg`, Python 3 with `pillow` and `numpy`. The art step also needs `opencv-python-headless` and `rembg[cpu]`.
+
+## GIFs for presentations
+
+For slides, a 4:5 card is made into a GIF at 864×1080 (full slide height on a 1080p screen), 15fps, 256 colours with
+fine dithering (the art is photographic), then `gifsicle` (`apt-get install gifsicle`) with light lossy compression.
+That lands at about 15–25MB, under Google Slides' 50MB image limit, with no visible loss:
+
+```bash
+ffmpeg -i out/<slug>_4x5.mp4 -vf "fps=15,scale=864:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=256:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle" -loop 0 raw.gif
+gifsicle -O3 --lossy=40 raw.gif -o out/<slug>_4x5.gif
+```
