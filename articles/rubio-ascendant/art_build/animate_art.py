@@ -1,5 +1,5 @@
 """Rubio ascendant art: in the first 1.2s Rubio's cut-out grows ~4.5% about the hand he rests on the podium, so he
-rises and looms; Vance shrinks ~6% toward the bottom of frame at the same time; a glint sweeps the presidential seal (0.2s).
+rises and looms (then keeps creeping up to ~7.5% until 7.5s); Vance shrinks ~6% toward the bottom of frame and bows his head ~10° in shame at the same time; a glint sweeps the presidential seal (0.2s).
 Both ease back over the last 2.5s (with a second seal glint at 5s), so the loop is seamless. Cut-outs are moved
 rigidly, never warped. Masks: people = rembg u2net_human_seg (split at Vance's reaching hand); podium + mics =
 not-blue minus people; the blue paper behind is rebuilt (smooth colour + tiled paper grain).
@@ -34,13 +34,28 @@ PLATE = art * (1 - hs) + (low + grain) * hs
 ANCH = np.float32([1000, 850])
 VANC = np.float32([560, 1080])                  # bottom of Vance's torso
 SEAL = np.float32([800, 940]); SR = 128
+NAPE = np.float32([312, 292])                   # back of Vance's neck: the head bows around it
+cut = 280 + (xx - 300) * (105 / 180)            # collar line from the nape to under the beard
+HEADM = cv2.GaussianBlur(((yy < cut) & (xx < 640)).astype(np.float32), (0, 0), 1.5)
+VHEAD = VAN * HEADM
+NECK = cv2.GaussianBlur(((yy < cut + 2) & (yy > cut - 34) & (xx < 640)).astype(np.float32), (0, 0), 3)
+VBODY = np.clip(VAN * (1 - HEADM) + VAN * NECK, 0, 1)   # static neck strip under the bowing head
 
 
 def ease(x): x = min(max(x, 0.0), 1.0); return x * x * x * (x * (6 * x - 15) + 10)
 
 
-def amt(t):
-    return ease(t / 1.2) if t < 7.5 else 1 - ease((t - 7.5) / 2.5)
+def amt(t):                                      # fast rise in 1.2s, keeps rising slowly to 7.5s, eases back
+    if t < 1.2: return ease(t / 1.2)
+    if t < 7.5: return 1 + 0.7 * (t - 1.2) / 6.3
+    return 1.7 * (1 - ease((t - 7.5) / 2.5))
+
+
+def head_amt(t):                                # Vance's head drops just after Rubio starts rising
+    return ease((t - 0.5) / 1.3) if t < 7.5 else 1 - ease((t - 7.5) / 2.3)
+
+
+def to3(M): return np.vstack([M, [0, 0, 1]]).astype(np.float32)
 
 
 def layer(M, img, a):
@@ -54,7 +69,10 @@ def frame(t):
     k = amt(t % P)
     f = PLATE.copy()
     sv = 1 - 0.06 * k                               # Vance shrinks toward his base
-    f = over(f, *layer(np.float32([[sv, 0, VANC[0] * (1 - sv)], [0, sv, VANC[1] * (1 - sv)]]), art, VAN))
+    Mv = np.float32([[sv, 0, VANC[0] * (1 - sv)], [0, sv, VANC[1] * (1 - sv)]])
+    f = over(f, *layer(Mv, art, VBODY))
+    R = cv2.getRotationMatrix2D((float(NAPE[0]), float(NAPE[1])), -10 * head_amt(t % P), 1.0)   # head bows (clockwise)
+    f = over(f, *layer((to3(Mv) @ to3(R))[:2], art, VHEAD))
     s = 1 + 0.045 * k
     f = over(f, *layer(np.float32([[s, 0, ANCH[0] * (1 - s)], [0, s, ANCH[1] * (1 - s)]]), art, RUB))
     f = over(f, art * POD[..., None], POD)

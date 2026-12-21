@@ -1,11 +1,13 @@
-"""Measles/RFK art: RFK Jr. can't do the pull-up: he slips ~45px in the first half second, then shakes, trembles
-and swings while repeatedly failing to haul himself back up, finally making it at the end of the loop. His hands stay
-on the bar; head, torso and legs move as one rigid piece, and only the arms (between grip and shoulders) stretch. The measles spots on the background swell, darken and sprout satellite spots twice per loop.
-Body matte = desaturated pixels near RFK (colour key) limited to the u2net body + arms zone.
+"""Measles/RFK art: RFK Jr. shakes on the bar, his right hand lets go at 2.2s so he swings crooked from his left
+hand, then at 3.6s that hand slips too and he drops out of the bottom of the frame. The bar stays empty while the
+measles spots swell and sprout satellites (twice per loop); over the last 0.8s he fades back onto the bar so the loop
+restarts cleanly. He is one rigid cut-out (arms and hands included): only rotated and translated, never warped.
+The plate behind him is interpolated row by row, and the bar is repainted where his hands covered it.
 Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess, sys
 import numpy as np, cv2
 from PIL import Image
+from rowfill import rowfill
 
 W, H = 1920, 1080; P = 10.0; FPS = 30; N = int(P * FPS)
 art = np.array(Image.open('still_1920.png').convert('RGB')).astype(np.float32)
@@ -14,13 +16,20 @@ SPOTS = np.array(Image.open('spots.png')).astype(np.float32) / 255
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 A = 55.0; GRIP, SHOULDER = 128.0, 255.0
 
-hole = cv2.dilate((BODY > 0.02).astype(np.uint8), np.ones((13, 13), np.uint8))
-valid = 1 - cv2.dilate(hole, np.ones((21, 21), np.uint8)).astype(np.float32)   # keep his edge fringe out of the fill
-v = cv2.GaussianBlur(valid, (0, 0), 30)
-low = cv2.GaussianBlur(art * valid[..., None], (0, 0), 30) / np.maximum(v, 1e-4)[..., None]
-grain = np.random.default_rng(2).standard_normal((H, W, 1)).astype(np.float32) * 10        # paper grain
-hs = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)[..., None]
-PLATE = art * (1 - hs) + (low + grain) * hs
+# hands (the colour key dropped them where they touch the bar)
+sat = art.max(2) - art.min(2); lum = art.mean(2)
+hb = (((xx > 1300) & (xx < 1420)) | ((xx > 1600) & (xx < 1720))) & (yy > 40) & (yy < 185)
+hand = cv2.morphologyEx(((sat < 40) & (lum > 55) & hb).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+hand = cv2.morphologyEx(hand, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+BODY = np.maximum(BODY, cv2.GaussianBlur(hand.astype(np.float32), (0, 0), 0.9))
+# plate: each row interpolated across the hole, then the bar repainted where his hands held it
+hole = cv2.dilate((BODY > 0.02).astype(np.uint8), np.ones((15, 15), np.uint8))
+PLATE = rowfill(art, hole) + np.random.default_rng(2).standard_normal((H, W, 1)).astype(np.float32) * 10 * hole[..., None]
+barc = 141 - 0.0934 * (xx - 1080)
+BAR = np.clip(7.0 - np.abs(yy - barc), 0, 1) * (xx > 1030) * (xx < 1790)
+barcol = np.median(art[(BAR > 0.9) & (hole == 0) & (xx > 1100)], 0)
+BARH = (BAR * cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 2))[..., None]
+PLATE = PLATE * (1 - BARH) + barcol * BARH
 
 # measles spots: centroids of the round red blotches, redrawn as soft blobs that swell and sprout satellites
 n, lab, st, cen = cv2.connectedComponentsWithStats((SPOTS > 0.5).astype(np.uint8))
@@ -52,49 +61,43 @@ def spot_alpha(e):
 def ease(x): x = min(max(x, 0.0), 1.0); return x * x * x * (x * (6 * x - 15) + 10)
 
 
-KEYS = [(0, 0), (0.5, 42), (1.6, 22), (2.4, 46), (4.2, 18), (5.0, 48), (6.8, 20), (7.6, 44), (9.0, 30), (10, 0)]
-C = np.float32([1510, 125])                      # between his hands on the bar
+GRIP_C = (1500.0, 100.0); LHAND = (1345.0, 110.0)
+T_LET1, T_LET2, T_BACK = 2.2, 3.6, 9.2
 
 
-def sag(t):                                      # slips, then keeps failing to pull back up; makes it at the very end
-    for (t0, v0), (t1, v1) in zip(KEYS, KEYS[1:]):
-        if t0 <= t <= t1: return v0 + (v1 - v0) * (0.5 - 0.5 * math.cos(math.pi * (t - t0) / (t1 - t0)))
-    return 0.0
-
-
-def body_xform(t):
+def body_M(t):
     w = 2 * math.pi * t / P
-    strain = min(sag(t) / 30, 1.0)               # shakes harder while he is straining low
-    tx = (3.5 * math.sin(47 * w) + 2.0 * math.sin(71 * w + 1.0)) * (0.4 + 0.6 * strain)
-    ty = 2.0 * math.sin(53 * w + 0.5) * (0.4 + 0.6 * strain)
-    ang = math.radians(2.2 * math.sin(7 * w) + 0.8 * math.sin(23 * w + 0.4))
-    return ang, tx, sag(t) + ty
+    amp = 0.6 + 0.4 * min(t / 2.2, 1.0)
+    jit = (1.3 * math.sin(37 * w) + 0.6 * math.sin(59 * w + 0.7)) * amp
+    jy = 2.0 * math.sin(53 * w + 0.4) * amp
+    if t < T_LET1:                                   # shaking, both hands on
+        M = cv2.getRotationMatrix2D(GRIP_C, jit, 1.0); M[1, 2] += jy; return M
+    u = t - T_LET1                                   # right hand lets go: swings crooked about the left hand
+    ang = -24 * (1 - math.exp(-u / 0.22) * math.cos(8.5 * u)) + jit * 0.7
+    fall = 0.0
+    if t > T_LET2:                                   # left hand lets go: drops out of frame
+        v = t - T_LET2; fall = 0.5 * 4600 * v * v; ang -= 22 * min(v / 0.6, 1.0)
+    M = cv2.getRotationMatrix2D(LHAND, ang, 1.0); M[1, 2] += fall + jy * 0.5
+    return M
 
 
 def frame(t):
     t = t % P
     e = 0.5 - 0.5 * math.cos(2 * math.pi * 2 * t / P)
     sa = (spot_alpha(e) * (1 - BODY))[..., None]
-    bg = PLATE * (1 - sa * 0.55) + (PLATE * RED / 255) * sa * 0.55
-    ang, tx, ty = body_xform(t)
-    ca, sn = math.cos(ang), math.sin(ang)
-    def disp(px, py):                            # rigid swing + shake below the shoulders, blended through the arms
-        wgt = np.clip((py - GRIP) / (SHOULDER - GRIP), 0, 1)
-        qx = ca * (px - C[0]) - sn * (py - C[1]) + C[0] + tx
-        qy = sn * (px - C[0]) + ca * (py - C[1]) + C[1] + ty
-        return wgt * (qx - px), wgt * (qy - py)
-    sx, sy = xx, yy
-    for _ in range(3):                           # fixed-point inverse: source p with p + d(p) = output
-        dx, dy = disp(sx, sy); sx, sy = xx - dx, yy - dy
-    body = cv2.remap(art, sx, sy, cv2.INTER_LINEAR)
-    bm = cv2.remap(BODY, sx, sy, cv2.INTER_LINEAR)[..., None]
-    return bg * (1 - bm) + body * bm
+    f = PLATE * (1 - sa * 0.55) + (PLATE * RED / 255) * sa * 0.55
+    if T_LET2 + 0.9 < t < T_BACK: return f            # gone
+    op = ease((t - T_BACK) / 0.8) if t >= T_BACK else 1.0   # fades back onto the bar to restart the loop
+    M = body_M(t if t < T_BACK else t - P)
+    bi = cv2.warpAffine(art * BODY[..., None], M, (W, H), flags=cv2.INTER_LINEAR)
+    ba = cv2.warpAffine(BODY, M, (W, H), flags=cv2.INTER_LINEAR)[..., None] * op
+    return f * (1 - ba) + bi * op
 
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'test':
         S = '/tmp/claude-0/s/060870965322/scratchpad/'
-        fr = [np.clip(frame(t), 0, 255).astype(np.uint8) for t in (0.0, 0.5, 2.4, 5.0, 10.0)]
+        fr = [np.clip(frame(t), 0, 255).astype(np.uint8) for t in (0.0, 2.6, 3.9, 9.6, 10.0)]
         print('seam', np.abs(fr[0].astype(float) - fr[-1]).max(), 'static err', np.abs(fr[0].astype(float) - art).mean(), 'spots', len(SP))
         Image.fromarray(np.vstack([np.hstack(fr[:2]), np.hstack(fr[2:4])])).resize((1920, 1080)).save(S + 'ms_test.png')
         sys.exit()
