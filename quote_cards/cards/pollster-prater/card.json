@@ -1,6 +1,9 @@
 {
   "quote": "[Andrew] Prater’s online activity . . . illustrates the shocking capacity of a young, unknown partisan actor to exert influence on a critical Senate race.",
-  "highlight": "shocking capacity",
+  "highlight": [
+    "shocking capacity",
+    "influence on a critical Senate race."
+  ],
   "author": "BRENDAN HARTNETT",
   "headshot": "brendan-hartnett",
   "source": "https://www.thebulwark.com/p/bulwark-found-x-account-linked-to-fake-michigan-pollster-wedgewood",

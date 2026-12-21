@@ -1,6 +1,9 @@
 {
   "quote": "I like that Rubio is bilingual. I think he can get a lot of people that aren’t following the Republicans because of the immigration situation on board because he comes from a family of immigrants.",
-  "highlight": "Rubio is bilingual",
+  "highlight": [
+    "Rubio is bilingual.",
+    "he comes from a family of immigrants."
+  ],
   "author": "SARAH, 42, SOUTH CAROLINA",
   "source": "https://www.thebulwark.com/p/surprising-well-honestly-shocking-reason-rubio-is-ascendant-vance-2028",
   "out": "rubio-fg-sarah",

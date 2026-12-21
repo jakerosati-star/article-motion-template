@@ -112,11 +112,15 @@ def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0, halo=None):
             if k and h_ != prev: cx += gap                      # open up space at the edges of the run
             if k == 0 and h_: cx += padx                        # a run starting the line: keep the patch inside the margin
             pos.append((cx, i, w, h_)); cx += text_len(w, f) + sp; prev = h_
-        runs = [p for p in pos if p[3]]
-        if runs:
+        groups = []                                          # one patch per highlighted run on this line
+        for p_ in pos:
+            if not p_[3]: continue
+            if groups and p_[1] == groups[-1][-1][1] + 1: groups[-1].append(p_)
+            else: groups.append([p_])
+        for gi, runs in enumerate(groups):
             x0 = runs[0][0]; x1 = runs[-1][0] + text_len(runs[-1][2], f)
             txt = ' '.join(p[2] for p in runs); bb = text_img(txt, f, BLACK).getchannel('A').getbbox()
-            p, _ = paper(round(x1 - x0) + 2 * padx, (bb[3] - bb[1]) + 2 * pady, PAPER, rough=min(5, max(3, f.size // 16)), seed=seed + li)
+            p, _ = paper(round(x1 - x0) + 2 * padx, (bb[3] - bb[1]) + 2 * pady, PAPER, rough=min(5, max(3, f.size // 16)), seed=seed + li + 7 * gi)
             p = p.rotate(float(r.uniform(-1.5, 1.5)), resample=Image.BICUBIC, expand=True)
             p, _ = shadow(p, blur=6, off=(3, 6), alpha=0.45)
             cxp = (x0 + x1) / 2; cyp = y + li * lh + (bb[1] + bb[3]) / 2
@@ -131,31 +135,82 @@ def lines_with_patches(c, ls, f, x, y, lh, hi, col, hicol, seed=0, halo=None):
 
 def ship(h, name='Horizontal Logo, White TRANSPARENT.png'): return Q.logo(name, h)   # full wordmark: ship + THE BULWARK
 
-def wrap_keep(words, hi, f, width):
-    """wrap, but keep a short highlighted phrase (up to 4 words) on one line, so it gets one paper patch"""
-    run = sorted(hi) if hi and len(hi) <= 4 else []
+def hi_runs(hi):
+    """contiguous runs of highlighted word indices (a card can have more than one highlight)"""
+    runs = []
+    for i in sorted(hi):
+        if runs and i == runs[-1][-1] + 1: runs[-1].append(i)
+        else: runs.append([i])
+    return runs
+
+def wrap_keep(words, hi, f, width, keep=True):
+    """wrap, but keep each short highlighted phrase (up to 4 words) on one line, so it gets one paper patch.
+    keep=False ("highlight_wrap": true) lets a short phrase break across lines like any other text"""
+    runs = [r for r in hi_runs(hi) if len(r) <= 4] if keep else []
     lines, cur = [], []
     for i, w in enumerate(words):
         test = ' '.join(x for _, x in cur + [(i, w)])
-        if run and i == run[0] and cur:                    # would the whole phrase fit on this line? if not, break now
+        run = next((r for r in runs if i == r[0]), None)
+        if run and cur:                                    # would the whole phrase fit on this line? if not, break now
             whole = ' '.join(x for _, x in cur) + ' ' + ' '.join(words[j] for j in run)
             if text_len(whole, f) > width: lines.append(cur); cur = [(i, w)]; continue
-        if cur and text_len(test, f) > width and not (run and run[0] < i <= run[-1]): lines.append(cur); cur = [(i, w)]
+        inside = any(r[0] < i <= r[-1] for r in runs)
+        if cur and text_len(test, f) > width and not inside: lines.append(cur); cur = [(i, w)]
         else: cur.append((i, w))
     if cur: lines.append(cur)
     return lines
 
+def tokens_multi(quote, highlight):
+    """Q.tokens for one highlight phrase or a list of them. A phrase may end inside a glued token (an ellipsis glued to
+    the next word, "candidate. . . I", or an em dash, "shamelessness—to"): that token is split there so the patch
+    stops at the phrase's last word"""
+    _b = lambda w: Q._bare(w).rstrip('\u2014')
+    phrases = [h for h in (highlight if isinstance(highlight, list) else [highlight]) if h]
+    words, _ = tokens(quote, None)
+    def split_at(words, ph):
+        last = _b(ph.split(' ')[-1])
+        out = []
+        for w in words:
+            done = False
+            for sep in ('\u00a0', '\u2014'):
+                if sep in w and not done:
+                    parts = w.split(sep)
+                    for k in range(1, len(parts)):
+                        left = sep.join(parts[:k]) + (sep if sep == '\u2014' else '')
+                        right = sep.join(parts[k:])
+                        if _b(left) == last and right:
+                            if sep == '\u00a0' and k == 1 and left.endswith('.'):   # "candidate. . . I": the ellipsis
+                                left, right = left[:-1], '.' + sep + right               # stays whole, after the patch
+                            out += [left, right]; done = True; break
+            if not done: out.append(w)
+        return out
+    hi = set()
+    for ph in phrases:
+        hw = [_b(w) for w in ph.split(' ')]
+        for attempt in (words, split_at(words, ph)):
+            m = [i for i in range(len(attempt) - len(hw) + 1) if [_b(w) for w in attempt[i:i + len(hw)]] == hw]
+            if m:
+                if attempt is not words: words = attempt; hi = set()   # re-find earlier phrases on the new tokens
+                hi |= set(range(m[0], m[0] + len(hw))); break
+        else: continue
+        for ph2 in phrases[:phrases.index(ph)]:
+            hw2 = [_b(w) for w in ph2.split(' ')]
+            m2 = [i for i in range(len(words) - len(hw2) + 1) if [_b(w) for w in words[i:i + len(hw2)]] == hw2]
+            if m2: hi |= set(range(m2[0], m2[0] + len(hw2)))
+    return words, hi
+
 def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
     """fit the quote (a short highlight kept on one line); then avoid a lone word on the last line by easing the size
     down a little (up to 12%)"""
-    words, hi = tokens(cfg['quote'], cfg.get('highlight'))
+    words, hi = tokens_multi(cfg['quote'], cfg.get('highlight'))
+    keep = not cfg.get('highlight_wrap')
     words = words[:-1] + [words[-1] + '\u201d']          # closing quote mark hangs on the last word
     for sz in range(start, 28, -1):
-        f = font(wt, 75, sz); ls = wrap_keep(words, hi, f, width)
+        f = font(wt, 75, sz); ls = wrap_keep(words, hi, f, width, keep)
         if len(ls) * round(sz * lhk) <= max_h: break
     s0 = f.size
     while len(ls) > 1 and len(ls[-1]) == 1 and f.size > s0 * 0.88:
-        f = font(wt, 75, f.size - 1); ls = wrap_keep(words, hi, f, width)
+        f = font(wt, 75, f.size - 1); ls = wrap_keep(words, hi, f, width, keep)
     return words, hi, f, ls, round(f.size * lhk)
 
 def load_cut(cfg, scale, extend=0):
@@ -331,6 +386,9 @@ def C1(cfg, fmt='4x5', _k=1.0):
     gap = (F['qtop'] + first[1]) - (my + qmk.getchannel('A').getbbox()[3])
     q_bottom = F['qtop'] + (len(ls) - 1) * lh + last[3]
     attribution(c, cfg, F, F['qx'], q_bottom, gap, INK, PAPER, 1.5, 3)
+    nm = [l for l in c.layers if l[0] == 'name'][-1]                 # the name strip must clear the logo
+    if nm[2][1] + nm[1].height > F['logo'][1] - F['logo'][2] - 16 and nm[2][0] < F['logo'][0] + 6 * F['logo'][2] and _k > 0.72:
+        return C1(cfg, fmt, round(_k - 0.04, 2))
     if 'top' in F and photo:                          # 9:16: keep the face above the caption overlay and the name off it
         nm = [l for l in c.layers if l[0] == 'name'][-1]; clear = nm[2][1] + nm[1].height + 10
         chin_max = F.get('chin_max', 1480)

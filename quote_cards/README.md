@@ -80,7 +80,12 @@ python3 collage_anim.py cards/<slug>/card.json --layouts C1        # animations
 
 **No photo**: leave out `headshot` for speakers with no photo (focus-group participants: `"author": "GERALD, 36, FROM ARIZONA"`). C1 drops the sticker and the quote takes its room (`C1_NOPHOTO`); C2 is skipped. Don't stand in the host's photo, which would read as if she said it.
 
-A short highlight (up to 4 words) is kept on one line, so it gets a single paper patch.
+A short highlight (up to 4 words) is kept on one line, so it gets a single paper patch. `"highlight_wrap": true` lets
+it break across lines like the rest of the text (e.g. to avoid an awkward early line break).
+
+`highlight` can also be a list of phrases for more than one patch (each run gets its own patch, even on the same line).
+A phrase may end inside a glued token: "shamelessness—to" is split after the dash, and "candidate. . . I" is split so
+the patch stops at "candidate" and the ellipsis stays whole after it.
 
 In 9:16 the face is kept above the caption overlay: the chin is found from the cut-out's silhouette (the neck is its
 narrowest row) and kept above y 1480. If a long quote pushes the name too low, the photo gets a little smaller (to

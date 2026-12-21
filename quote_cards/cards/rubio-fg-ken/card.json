@@ -10,5 +10,6 @@
     "9x16",
     "16x9"
   ],
-  "newsletter": "focus-group"
+  "newsletter": "focus-group",
+  "highlight_wrap": true
 }
