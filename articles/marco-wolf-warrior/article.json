@@ -1,0 +1,18 @@
+{
+  "art_still": "art_still.jpg",
+  "art_loop": "art_loop.mp4",
+  "headline": "Marco: The Way of the Wolf Warrior",
+  "authors": [
+    {
+      "name": "JONATHAN V. LAST"
+    }
+  ],
+  "accent": "#E4002B",
+  "output_prefix": "out/marco-wolf-warrior",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16",
+    "16x9"
+  ]
+}

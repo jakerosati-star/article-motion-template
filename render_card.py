@@ -83,13 +83,20 @@ def text_len(txt, f):
 
 
 def wrap(txt, f, width):
+    """Greedy wrap on spaces; a word joined by an em dash (Shocking—Reason) may also break right after the dash."""
     lines, cur = [], ''
+    toks = []
     for w in txt.split():
-        trial = (cur + ' ' + w).strip()
+        parts = w.split('\u2014')
+        toks += [(p + '\u2014', False) for p in parts[:-1]] + [(parts[-1], True)]   # (token, space follows)
+    sep = ' '
+    for t, sp in toks:
+        trial = (cur + sep + t) if cur else t
         if cur and text_len(trial, f) > width:
-            lines.append(cur); cur = w
+            lines.append(cur); cur = t
         else:
             cur = trial
+        sep = ' ' if sp else ''
     return lines + [cur]
 
 
@@ -256,6 +263,14 @@ def render(cfg, base, fmt, out_path, preview=False):
     spec_ = LOGOS.get(fmt, {})
     if show_by and spec_.get('at') == 'bottom' and cfg.get('logo', True):
         limit = spec_['y'] - spec_['h'] - round(36 * k) - L['text_top']
+        while block_h > limit and fH.spec[2] > L['head'] * 0.7:
+            fH = font(700, 75, fH.spec[2] - 2); lh = fH.spec[2]
+            hlines = balanced_wrap(cfg['headline'], fH, TW)
+            gap_tag = round(26 * k) - fH.getbbox('H')[1] + round(4 * k)
+            block_h = measure()
+    # 4:5: never run into the platform's link bar; shrink the headline until the block fits above it
+    if L.get('link_zone') and not L.get('group'):
+        limit = L['text_bottom'] - L['link_zone'] - L['text_top']
         while block_h > limit and fH.spec[2] > L['head'] * 0.7:
             fH = font(700, 75, fH.spec[2] - 2); lh = fH.spec[2]
             hlines = balanced_wrap(cfg['headline'], fH, TW)
