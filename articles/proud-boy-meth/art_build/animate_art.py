@@ -1,4 +1,4 @@
-"""Proud Boy meth art: the two men stay rigid and still; the crystal-and-pardon background behind them pushes in ~4%
+"""Proud Boy meth art: the two men stay rigid and still; the crystal-and-pardon background behind them pushes in ~6-10%, turns ~3° and slides
 with a slight turn over the first 1.2s (parallax against the men), keeps drifting slowly, then eases back over the last
 2.5s so the loop is seamless. Star sparkles twinkle on the bright crystal facets from frame 0 (each sparkle's period
 divides 10s). Men matte = max(u2net_human_seg, isnet) with the background gap under the raised arm removed.
@@ -27,7 +27,7 @@ C = (960.0, 540.0)
 # sparkle sites: bright local maxima on the background, away from the men
 lum = cv2.GaussianBlur(art.mean(2), (0, 0), 5)
 pk = (lum == cv2.dilate(lum, np.ones((41, 41), np.uint8))) & (lum > np.percentile(lum, 80)) & (cv2.dilate(hole, np.ones((61, 61), np.uint8)) == 0)
-pts = np.argwhere(pk); rng = np.random.default_rng(7); rng.shuffle(pts); pts = pts[:34]
+pts = np.argwhere(pk); rng = np.random.default_rng(7); rng.shuffle(pts); pts = pts[:50]
 SP = [(float(x), float(y), int(rng.integers(2, 6)), float(rng.random()), float(rng.uniform(50, 100))) for y, x in pts]
 
 
@@ -36,13 +36,13 @@ def ease(x): x = min(max(x, 0.0), 1.0); return x * x * x * (x * (6 * x - 15) + 1
 
 def amt(t):
     if t < 1.2: return ease(t / 1.2)
-    if t < 7.5: return 1 + 0.25 * (t - 1.2) / 6.3
-    return 1.25 * (1 - ease((t - 7.5) / 2.5))
+    if t < 7.5: return 1 + 0.6 * (t - 1.2) / 6.3
+    return 1.6 * (1 - ease((t - 7.5) / 2.5))
 
 
 def bgM(k):
-    s = 1 + 0.032 * k; a = 0.7 * k
-    return cv2.getRotationMatrix2D(C, a, s)
+    s = 1 + 0.06 * k; a = 1.8 * k
+    M = cv2.getRotationMatrix2D(C, a, s); M[0, 2] -= 25 * k; return M
 
 
 def sparkle_layer(t, M):

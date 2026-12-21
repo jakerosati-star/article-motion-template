@@ -54,8 +54,8 @@ LM = cv2.GaussianBlur(LM, (0, 0), 3)
 
 def fire_bg(t):
     w = 2 * math.pi * t / P
-    dx = 5 * scroll(NX1, t, 4)[:, :W] * FIRE + 1.0 * scroll(NS, t, 6)[:, :W]
-    dy = 11 * scroll(NY1, t, 4)[:, :W] * FIRE + 0.8 * scroll(NS, t, 5)[::-1][:, :W]
+    dx = 3.5 * scroll(NX1, t, 4)[:, :W] * FIRE + 1.0 * scroll(NS, t, 6)[:, :W]
+    dy = 7.5 * scroll(NY1, t, 4)[:, :W] * FIRE + 0.8 * scroll(NS, t, 5)[::-1][:, :W]
     f = cv2.remap(BG, xx + dx, yy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
     fl = cv2.remap(FIRE, xx + dx, yy + dy, cv2.INTER_LINEAR)
     br = 1 + (0.16 * scroll(NB, t, 3)[:, :W] + 0.07 * math.sin(11 * w)) * fl

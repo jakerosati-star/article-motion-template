@@ -1,6 +1,6 @@
-"""Measles/RFK art: RFK Jr. does a pull-up rep at 0s and again at 5s (lowers ~55px and pulls back up over 1.6s).
-His hands stay on the bar; head, torso and legs move as one rigid piece, and only the arms (between grip and shoulders)
-stretch to follow. The measles spots on the background swell, darken and sprout satellite spots twice per loop.
+"""Measles/RFK art: RFK Jr. can't do the pull-up: he slips ~45px in the first half second, then shakes, trembles
+and swings while repeatedly failing to haul himself back up, finally making it at the end of the loop. His hands stay
+on the bar; head, torso and legs move as one rigid piece, and only the arms (between grip and shoulders) stretch. The measles spots on the background swell, darken and sprout satellite spots twice per loop.
 Body matte = desaturated pixels near RFK (colour key) limited to the u2net body + arms zone.
 Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess, sys
@@ -14,12 +14,11 @@ SPOTS = np.array(Image.open('spots.png')).astype(np.float32) / 255
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 A = 55.0; GRIP, SHOULDER = 128.0, 255.0
 
-hole = cv2.dilate((BODY > 0.02).astype(np.uint8), np.ones((13, 13), np.uint8)); valid = 1 - hole.astype(np.float32)
-v = cv2.GaussianBlur(valid, (0, 0), 22)
-low = cv2.GaussianBlur(art * valid[..., None], (0, 0), 22) / np.maximum(v, 1e-4)[..., None]
-donor = (art - cv2.GaussianBlur(art, (0, 0), 3))[380:560, 700:900]
-tile = np.concatenate([donor, donor[:, ::-1]], 1); tile = np.concatenate([tile, tile[::-1]], 0)
-grain = np.tile(tile, (math.ceil(H / tile.shape[0]), math.ceil(W / tile.shape[1]), 1))[:H, :W]
+hole = cv2.dilate((BODY > 0.02).astype(np.uint8), np.ones((13, 13), np.uint8))
+valid = 1 - cv2.dilate(hole, np.ones((21, 21), np.uint8)).astype(np.float32)   # keep his edge fringe out of the fill
+v = cv2.GaussianBlur(valid, (0, 0), 30)
+low = cv2.GaussianBlur(art * valid[..., None], (0, 0), 30) / np.maximum(v, 1e-4)[..., None]
+grain = np.random.default_rng(2).standard_normal((H, W, 1)).astype(np.float32) * 10        # paper grain
 hs = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)[..., None]
 PLATE = art * (1 - hs) + (low + grain) * hs
 
@@ -53,11 +52,23 @@ def spot_alpha(e):
 def ease(x): x = min(max(x, 0.0), 1.0); return x * x * x * (x * (6 * x - 15) + 10)
 
 
-def drop(t):
-    for t0 in (0.0, 5.0):
-        u = (t - t0) / 1.6
-        if 0 <= u < 1: return A * math.sin(math.pi * u) ** 2
+KEYS = [(0, 0), (0.5, 42), (1.6, 22), (2.4, 46), (4.2, 18), (5.0, 48), (6.8, 20), (7.6, 44), (9.0, 30), (10, 0)]
+C = np.float32([1510, 125])                      # between his hands on the bar
+
+
+def sag(t):                                      # slips, then keeps failing to pull back up; makes it at the very end
+    for (t0, v0), (t1, v1) in zip(KEYS, KEYS[1:]):
+        if t0 <= t <= t1: return v0 + (v1 - v0) * (0.5 - 0.5 * math.cos(math.pi * (t - t0) / (t1 - t0)))
     return 0.0
+
+
+def body_xform(t):
+    w = 2 * math.pi * t / P
+    strain = min(sag(t) / 30, 1.0)               # shakes harder while he is straining low
+    tx = (3.5 * math.sin(47 * w) + 2.0 * math.sin(71 * w + 1.0)) * (0.4 + 0.6 * strain)
+    ty = 2.0 * math.sin(53 * w + 0.5) * (0.4 + 0.6 * strain)
+    ang = math.radians(2.2 * math.sin(7 * w) + 0.8 * math.sin(23 * w + 0.4))
+    return ang, tx, sag(t) + ty
 
 
 def frame(t):
@@ -65,19 +76,25 @@ def frame(t):
     e = 0.5 - 0.5 * math.cos(2 * math.pi * 2 * t / P)
     sa = (spot_alpha(e) * (1 - BODY))[..., None]
     bg = PLATE * (1 - sa * 0.55) + (PLATE * RED / 255) * sa * 0.55
-    dpx = drop(t)
-    # inverse map: source y for each output y (rigid below the shoulders, linear stretch through the arms)
-    def disp(y): return dpx * np.clip((y - GRIP) / (SHOULDER - GRIP), 0, 1)
-    sy = yy - disp(yy - disp(yy))
-    body = cv2.remap(art, xx, sy, cv2.INTER_LINEAR)
-    bm = cv2.remap(BODY, xx, sy, cv2.INTER_LINEAR)[..., None]
+    ang, tx, ty = body_xform(t)
+    ca, sn = math.cos(ang), math.sin(ang)
+    def disp(px, py):                            # rigid swing + shake below the shoulders, blended through the arms
+        wgt = np.clip((py - GRIP) / (SHOULDER - GRIP), 0, 1)
+        qx = ca * (px - C[0]) - sn * (py - C[1]) + C[0] + tx
+        qy = sn * (px - C[0]) + ca * (py - C[1]) + C[1] + ty
+        return wgt * (qx - px), wgt * (qy - py)
+    sx, sy = xx, yy
+    for _ in range(3):                           # fixed-point inverse: source p with p + d(p) = output
+        dx, dy = disp(sx, sy); sx, sy = xx - dx, yy - dy
+    body = cv2.remap(art, sx, sy, cv2.INTER_LINEAR)
+    bm = cv2.remap(BODY, sx, sy, cv2.INTER_LINEAR)[..., None]
     return bg * (1 - bm) + body * bm
 
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'test':
         S = '/tmp/claude-0/s/060870965322/scratchpad/'
-        fr = [np.clip(frame(t), 0, 255).astype(np.uint8) for t in (0.0, 0.8, 2.5, 3.0, 10.0)]
+        fr = [np.clip(frame(t), 0, 255).astype(np.uint8) for t in (0.0, 0.5, 2.4, 5.0, 10.0)]
         print('seam', np.abs(fr[0].astype(float) - fr[-1]).max(), 'static err', np.abs(fr[0].astype(float) - art).mean(), 'spots', len(SP))
         Image.fromarray(np.vstack([np.hstack(fr[:2]), np.hstack(fr[2:4])])).resize((1920, 1080)).save(S + 'ms_test.png')
         sys.exit()

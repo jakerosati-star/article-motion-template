@@ -1,6 +1,6 @@
 """Fake Michigan pollster art: the white poll-chart lines draw on left to right in the first second (a bright pen head
 leads the stroke), stay up, and fade off over the last 0.7s so the loop restarts cleanly. Light bands stream down the
-blue code columns all loop (data "scrolling"), and the laptop's light flickers onto the hooded figure. The hooded
+blue code columns all loop (data "scrolling"), and the laptop's light flickers onto the hooded figure, with a cool screen glow flickering inside the hood. The hooded
 figure itself never moves. Line mask = neutral near-white thin strokes outside the hood (blobs removed); the
 undrawn state is the art with the lines inpainted. Run from art_build/. Writes ../art_loop.mp4"""
 import math, subprocess, sys
@@ -27,6 +27,9 @@ LAP = cv2.GaussianBlur(cv2.morphologyEx(LAP, cv2.MORPH_CLOSE, np.ones((15, 15), 
 CODE = np.clip((b - r - 45) / 40, 0, 1) * np.clip((b - 120) / 60, 0, 1) * (1 - cv2.dilate(HOOD, np.ones((9, 9), np.uint8))) * (yy < 955)
 CW = 34; NC = W // CW + 1
 COLS = [(int(rng.integers(1, 3)), rng.random(), rng.uniform(0.5, 1.0)) for _ in range(NC)]
+HB = (xx > 740) & (xx < 1200) & (yy > 170) & (yy < 520)
+FACEM = cv2.GaussianBlur(((cv2.GaussianBlur(art.mean(2), (0, 0), 4) < 45) & HB & (HOOD > 0.5)).astype(np.float32), (0, 0), 14)
+FACEM = FACEM * np.clip((yy - 190) / 300, 0, 1) ** 0.8                                     # lit from the screen below
 GLOW = cv2.GaussianBlur(LAP, (0, 0), 45)[..., None] * np.float32([215, 232, 255])
 
 
@@ -64,6 +67,7 @@ def frame(t):
     fl = flick(t)
     f = f * (1 + 0.05 * (fl - 0.5) * LAP[..., None])
     f = f + GLOW * (0.10 + 0.22 * fl) * (1 - LAP[..., None]) * 0.6
+    f = f + (FACEM * (0.18 + 0.55 * fl))[..., None] * np.float32([95, 135, 190])      # screen glow inside the hood
     return f
 
 

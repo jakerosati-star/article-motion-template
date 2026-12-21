@@ -1,5 +1,5 @@
 """Epstein haunt art: the two blue ghost figures on the left drift slowly (each on its own path) and flicker; a cold
-light pulses behind them; once per loop (0-1.6s) a ghost echo peels off the figures and slides out, fading.
+light pulses behind them; at the start (and again at 5s) three ghost echoes peel off the figures one after another and slide out, fading.
 The whole frame pushes in slowly (~4%) on Trump's face and back out, peaking at 5s. Trump is never warped: the ghost
 region is a soft geometric mask left of his shoulder line, and the push-in is a uniform zoom of the whole frame.
 Run from art_build/. Writes ../art_loop.mp4"""
@@ -14,6 +14,7 @@ bound = np.where(yy < 650, 1100.0, 1100.0 - (yy - 650) / 430 * 280)          # T
 GH = cv2.GaussianBlur(np.clip((bound - xx) / 60, 0, 1), (0, 0), 25)          # ghost region
 SPLIT = np.clip((xx - 470) / 180, 0, 1)                                       # 0 = left ghost, 1 = right ghost
 FACE = (1450.0, 600.0)
+EDGE = np.clip((xx - 10) / 140, 0, 1)                                       # keep echoes off the left frame edge
 GLOW = np.exp(-(((xx - 470) / 330) ** 2 + ((yy - 560) / 420) ** 2))[..., None] * np.float32([150, 175, 255]) / 255
 
 
@@ -43,16 +44,20 @@ def frame(t):
     pulse = 0.5 - 0.5 * math.cos(2 * math.pi * 2 * t / P)                    # two cold pulses per loop
     ghost = ghost * flicker(t) * (1 + 0.10 * pulse)
     ghost = 255 - (255 - ghost) * (1 - GLOW * 0.22 * pulse)
-    # echo: a copy of the ghosts slides right and fades, 0-1.6s
-    if t < 1.6:
-        e = (min(t / 0.2, 1.0)) * (1 - ease((t - 0.2) / 1.4)) * 0.65
-        off = 20 + 110 * ease(t / 1.6); s = 1 + 0.05 * ease(t / 1.6)
-        M = np.float32([[s, 0, off + 470 * (1 - s)], [0, s, -12 * ease(t / 1.6) + 540 * (1 - s)]])
-        ec = cv2.warpAffine(ghost, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-        em = cv2.warpAffine(GH, M, (W, H), flags=cv2.INTER_LINEAR) * GH
-        ec = ec * np.float32([0.8, 0.9, 1.15])
-        a = (e * em)[..., None]
-        ghost = 255 - (255 - ghost) * (1 - a * np.clip(ec, 0, 255) / 255)
+    # echoes: three copies of the ghosts peel off one after another, slide out and fade (0-2.8s, again at 5s)
+    base = ghost.copy()
+    for t0 in (0.0, 5.0):
+        for j, (st, dxm, dym, op) in enumerate(((0.0, 200, -20, 0.8), (0.35, -150, 15, 0.65), (0.7, 320, -35, 0.55))):
+            u = (t - t0 - st) / 2.1
+            if not 0 <= u < 1: continue
+            e = min(u / 0.08, 1.0) * (1 - ease((u - 0.08) / 0.92)) * op
+            s = 1 + 0.08 * ease(u)
+            M = np.float32([[s, 0, dxm * ease(u) + 470 * (1 - s)], [0, s, dym * ease(u) + 540 * (1 - s)]])
+            ec = cv2.warpAffine(base, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            em = cv2.warpAffine(GH, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) * GH * EDGE
+            ec = ec * np.float32([0.8, 0.9, 1.15])
+            al = (e * em)[..., None]
+            ghost = 255 - (255 - ghost) * (1 - al * np.clip(ec, 0, 255) / 255)
     f = art * (1 - GH[..., None]) + ghost * GH[..., None]
     s = 1 + 0.04 * (0.5 - 0.5 * math.cos(2 * math.pi * t / P))
     M = np.float32([[s, 0, FACE[0] * (1 - s)], [0, s, FACE[1] * (1 - s)]])

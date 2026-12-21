@@ -1,5 +1,5 @@
 """Rubio ascendant art: in the first 1.2s Rubio's cut-out grows ~4.5% about the hand he rests on the podium, so he
-rises and looms; Vance sinks 8px behind the podium at the same time; a glint sweeps the presidential seal (0.2s).
+rises and looms; Vance shrinks ~6% toward the bottom of frame at the same time; a glint sweeps the presidential seal (0.2s).
 Both ease back over the last 2.5s (with a second seal glint at 5s), so the loop is seamless. Cut-outs are moved
 rigidly, never warped. Masks: people = rembg u2net_human_seg (split at Vance's reaching hand); podium + mics =
 not-blue minus people; the blue paper behind is rebuilt (smooth colour + tiled paper grain).
@@ -31,7 +31,8 @@ tile = np.concatenate([donor, donor[:, ::-1]], 1); tile = np.concatenate([tile, 
 grain = np.tile(tile, (math.ceil(H / tile.shape[0]), math.ceil(W / tile.shape[1]), 1))[:H, :W]
 hs = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)[..., None]
 PLATE = art * (1 - hs) + (low + grain) * hs
-ANCH = np.float32([1000, 850])                  # Rubio's hand on the podium
+ANCH = np.float32([1000, 850])
+VANC = np.float32([560, 1080])                  # bottom of Vance's torso
 SEAL = np.float32([800, 940]); SR = 128
 
 
@@ -52,7 +53,8 @@ def over(f, li, la): return f * (1 - la[..., None]) + li
 def frame(t):
     k = amt(t % P)
     f = PLATE.copy()
-    f = over(f, *layer(np.float32([[1, 0, 0], [0, 1, 8 * k]]), art, VAN))
+    sv = 1 - 0.06 * k                               # Vance shrinks toward his base
+    f = over(f, *layer(np.float32([[sv, 0, VANC[0] * (1 - sv)], [0, sv, VANC[1] * (1 - sv)]]), art, VAN))
     s = 1 + 0.045 * k
     f = over(f, *layer(np.float32([[s, 0, ANCH[0] * (1 - s)], [0, s, ANCH[1] * (1 - s)]]), art, RUB))
     f = over(f, art * POD[..., None], POD)
