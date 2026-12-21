@@ -143,10 +143,10 @@ def hi_runs(hi):
         else: runs.append([i])
     return runs
 
-def wrap_keep(words, hi, f, width, keep=True):
-    """wrap, but keep each short highlighted phrase (up to 4 words) on one line, so it gets one paper patch.
+def wrap_keep(words, hi, f, width, keep=4):
+    """wrap, but keep each short highlighted phrase (up to `keep` words, default 4; card option "keep_words") on one line, so it gets one paper patch.
     keep=False ("highlight_wrap": true) lets a short phrase break across lines like any other text"""
-    runs = [r for r in hi_runs(hi) if len(r) <= 4] if keep else []
+    runs = [r for r in hi_runs(hi) if len(r) <= keep] if keep else []
     lines, cur = [], []
     for i, w in enumerate(words):
         test = ' '.join(x for _, x in cur + [(i, w)])
@@ -203,7 +203,7 @@ def quote_lines(cfg, width, max_h, start, wt=700, lhk=1.06):
     """fit the quote (a short highlight kept on one line); then avoid a lone word on the last line by easing the size
     down a little (up to 12%)"""
     words, hi = tokens_multi(cfg['quote'], cfg.get('highlight'))
-    keep = not cfg.get('highlight_wrap')
+    keep = 0 if cfg.get('highlight_wrap') else int(cfg.get('keep_words', 4))   # longest phrase kept on one line
     words = words[:-1] + [words[-1] + '\u201d']          # closing quote mark hangs on the last word
     for sz in range(start, 28, -1):
         f = font(wt, 75, sz); ls = wrap_keep(words, hi, f, width, keep)

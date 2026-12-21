@@ -1,6 +1,9 @@
 {
   "quote": "Imagine the scale of rationalization that must be happening to walk into a child prison past a sign thanking you for your “service” without vomiting.",
-  "highlight": "without vomiting.",
+  "highlight": [
+    "walk into a child prison",
+    "without vomiting."
+  ],
   "author": "TIM MILLER",
   "headshot": "tim-miller",
   "source": "https://www.thebulwark.com/p/the-hr-ification-of-evil-at-americas",
@@ -11,5 +14,6 @@
     "9x16",
     "16x9"
   ],
-  "newsletter": null
+  "newsletter": null,
+  "keep_words": 5
 }
