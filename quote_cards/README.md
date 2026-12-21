@@ -78,6 +78,8 @@ python3 collage.py cards/<slug>/card.json [--formats 4x5]           # stills (C1
 python3 collage_anim.py cards/<slug>/card.json --layouts C1        # animations
 ```
 
+**No photo**: leave out `headshot` for speakers with no photo (focus-group participants: `"author": "GERALD, 36, FROM ARIZONA"`). C1 drops the sticker and the quote takes its room (`C1_NOPHOTO`); C2 is skipped. Don't stand in the host's photo, which would read as if she said it.
+
 A short highlight (up to 4 words) is kept on one line, so it gets a single paper patch.
 
 In 9:16 the face is kept above the caption overlay: the chin is found from the cut-out's silhouette (the neck is its

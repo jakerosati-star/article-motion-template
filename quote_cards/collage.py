@@ -244,6 +244,13 @@ C1_FMT = {
     '9x16': dict(size=(1080, 1920), st=0.84, off=(100, 0), top=960, extend=300, qx=64, qtop=420, qw=866, qh=600, qs=98, qm=(240, 56, 250), name=(56, 1290, 44), logo=(64, 1480, 72)),
     '16x9': dict(size=(1920, 1080), st=0.74, off=(110, 150), qx=90, qtop=230, qw=1130, qh=500, qs=104, qm=(240, 70, 10),  name=(80, 820, 42),  logo=(90, 1010, 66)),
 }
+# no photo (anonymous speakers, e.g. focus-group participants): the quote takes the room the sticker had
+C1_NOPHOTO = {
+    '4x5':  dict(qw=930, qh=760, qs=104),
+    '1x1':  dict(qw=940, qh=600, qs=96),
+    '9x16': dict(qw=866, qh=860, qs=104),
+    '16x9': dict(qw=1700, qh=560, qs=104),
+}
 C2_FMT = {
     '4x5':  dict(size=(1080, 1350), st=0.58, off=(90, 150),  qx=70, qtop=250, qw=830, qh=575, qs=72, qm=(280, 56, 20),  name=(70, 1020, 44), logo=(75, 1275, 70)),
     '1x1':  dict(size=(1080, 1080), st=0.48, off=(70, 110),  qx=64, qtop=190, qw=840, qh=480, qs=68, qm=(220, 50, 10),  name=('after', 40, 40),  logo=(64, 1016, 58)),
@@ -308,10 +315,12 @@ def chin_offset(cfg, F):
 
 def C1(cfg, fmt='4x5', _k=1.0):
     F = dict(C1_FMT[fmt])
+    photo = bool(cfg.get('headshot'))
+    if not photo: F.update(C1_NOPHOTO[fmt])
     if _k < 1: F['qs'] = round(F['qs'] * _k); F['qh'] = round(F['qh'] * _k)
     kind = 'nl-' + cfg['newsletter'] if cfg.get('newsletter') else 'bg-red'        # non-newsletter: brand red
     c = scene(kind, F['size']); P_ = palette(kind, F['size'])
-    place_sticker(c, cfg, F, 1)
+    if photo: place_sticker(c, cfg, F, 1)
     words, hi, f, ls, lh = quote_lines(cfg, F['qw'], F['qh'], F['qs'], lhk=1.22)
     m, mx, my = F['qm']; qmk = Q.qmark(m, P_['qmark']); c.role = 'qmark'; c.alpha_composite(qmk, (mx, my))
     nl_tag(c, cfg, F, P_)
@@ -322,7 +331,7 @@ def C1(cfg, fmt='4x5', _k=1.0):
     gap = (F['qtop'] + first[1]) - (my + qmk.getchannel('A').getbbox()[3])
     q_bottom = F['qtop'] + (len(ls) - 1) * lh + last[3]
     attribution(c, cfg, F, F['qx'], q_bottom, gap, INK, PAPER, 1.5, 3)
-    if 'top' in F:                                    # 9:16: keep the face above the caption overlay and the name off it
+    if 'top' in F and photo:                          # 9:16: keep the face above the caption overlay and the name off it
         nm = [l for l in c.layers if l[0] == 'name'][-1]; clear = nm[2][1] + nm[1].height + 10
         chin_max = F.get('chin_max', 1480)
         y = max(clear, min(F['top'], chin_max - chin_offset(cfg, F)))
@@ -564,6 +573,6 @@ if __name__ == '__main__':
             print('could not look up the newsletter (%s); using the default red' % e)
     out = os.path.join(base, cfg.get('out', 'card'))
     fmts = sys.argv[sys.argv.index('--formats') + 1].split(',') if '--formats' in sys.argv else FORMATS
-    for fn in ((P1, P3) if 'headline' in cfg else (C1, C2)):
+    for fn in ((P1, P3) if 'headline' in cfg else (C1, C2) if cfg.get('headshot') else (C1,)):   # C2 needs a photo
         for fm in fmts:
             fn(cfg, fm).flatten().convert('RGB').save(f'{out}_{fn.__name__}_{fm}.png'); print('wrote', f'{out}_{fn.__name__}_{fm}.png')
